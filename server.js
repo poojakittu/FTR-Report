@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 
 const express = require("express");
@@ -16,19 +15,31 @@ const JIRA_BASE_URL = (process.env.JIRA_BASE_URL || "").replace(/\/+$/, "");
 const JIRA_TOKEN = process.env.JIRA_PAT || "";
 const PROJECT_KEY = process.env.JIRA_PROJECT_KEY || "PRDHSPOCRDP";
 
-// CONFIRMED JIRA FIELD IDs
-const DUE_DATE_TIME_FIELD_ID = process.env.DUE_DATE_TIME_FIELD_ID || "customfield_19101";
-const EXPECTED_DELIVERY_FIELD_ID = process.env.EXPECTED_DELIVERY_FIELD_ID || "customfield_18643";
-const QA_FIELD_ID = process.env.QA_FIELD_ID || "customfield_18658";
-const ASSET_TYPE_FIELD_ID = process.env.ASSET_TYPE_FIELD_ID || "customfield_18684";
-const FORMAT_TYPE_FIELD_ID = process.env.FORMAT_TYPE_FIELD_ID || "customfield_18666";
-const PRIMARY_DEVELOPER_FIELD_ID = process.env.PRIMARY_DEVELOPER_FIELD_ID || "customfield_16753";
-const APPROVED_BY_FIELD_ID = process.env.APPROVED_BY_FIELD_ID || "customfield_11911";
+// JIRA FIELD IDs
+const DUE_DATE_TIME_FIELD_ID =
+  process.env.DUE_DATE_TIME_FIELD_ID || "customfield_19101";
+
+const EXPECTED_DELIVERY_FIELD_ID =
+  process.env.EXPECTED_DELIVERY_FIELD_ID || "customfield_18643";
+
+const QA_FIELD_ID =
+  process.env.QA_FIELD_ID || "customfield_18658";
+
+const ASSET_TYPE_FIELD_ID =
+  process.env.ASSET_TYPE_FIELD_ID || "customfield_18684";
+
+const FORMAT_TYPE_FIELD_ID =
+  process.env.FORMAT_TYPE_FIELD_ID || "customfield_18666";
+
+const PRIMARY_DEVELOPER_FIELD_ID =
+  process.env.PRIMARY_DEVELOPER_FIELD_ID || "customfield_16753";
+
+const APPROVED_BY_FIELD_ID =
+  process.env.APPROVED_BY_FIELD_ID || "customfield_11911";
 
 let TASK_TYPE_FIELD_ID = process.env.TASK_TYPE_FIELD_ID || "";
 
-// PERFORMANCE SETTINGS
-const ISSUE_CACHE_MS = 2 * 60 * 1000;
+const ISSUE_CACHE_MS = 120000;
 const CHANGELOG_CACHE_MS = 10 * 60 * 1000;
 const REPORT_CACHE_MS = 2 * 60 * 1000;
 const CHANGELOG_CONCURRENCY = 10;
@@ -36,14 +47,9 @@ const CHANGELOG_CONCURRENCY = 10;
 const changelogCache = new Map();
 const reportCache = new Map();
 
-let issueCache = {
-  key: "",
-  expiresAt: 0,
-  data: null
-};
-
 function getCachedValue(cache, key) {
   const entry = cache.get(key);
+
   if (!entry) return null;
 
   if (entry.expiresAt <= Date.now()) {
@@ -65,6 +71,12 @@ function setCachedValue(cache, key, value, ttl) {
     cache.delete(oldestKey);
   }
 }
+
+let issueCache = {
+  key: "",
+  expiresAt: 0,
+  data: null
+};
 
 // JIRA CONNECTION
 const jira = axios.create({
@@ -438,6 +450,7 @@ app.get("/api/issues", ensureConfig, async (req, res) => {
       project: PROJECT_KEY,
       count: issues.length,
       jql,
+
       dueDateTimeFieldId: DUE_DATE_TIME_FIELD_ID,
       proposedDeliveryFieldId: EXPECTED_DELIVERY_FIELD_ID,
 
@@ -458,9 +471,10 @@ app.get("/api/issues", ensureConfig, async (req, res) => {
   }
 });
 
-// CHANGELOG HELPER WITH CACHE
+// CHANGELOG HELPER
 async function getAllIssueChangelog(issueKey) {
   const cached = getCachedValue(changelogCache, issueKey);
+
   if (cached) return cached;
 
   const response = await jira.get(
@@ -489,6 +503,7 @@ async function getAllIssueChangelog(issueKey) {
 // DATE RANGE HELPER
 function isDateInRange(value, from, to) {
   const date = String(value || "").slice(0, 10);
+
   return Boolean(date && date >= from && date <= to);
 }
 
@@ -507,7 +522,8 @@ function validateDateRange(from, to) {
   return null;
 }
 
-// FTR TRANSITION REPORT API
+// PM REVIEW TRANSITION REPORT API
+// Internal Review -> PM Review
 app.get("/api/ftr-transition-report", ensureConfig, async (req, res) => {
   try {
     const from = String(req.query.from || "").trim();
@@ -531,7 +547,7 @@ app.get("/api/ftr-transition-report", ensureConfig, async (req, res) => {
 
     const jql =
       `project = "${escapeJql(PROJECT_KEY)}" ` +
-      `AND status CHANGED FROM "In Production" TO "Ready for Internal Review" ` +
+      `AND status CHANGED FROM "Internal Review" TO "PM Review" ` +
       `DURING ("${from}", "${to}") ORDER BY updated DESC`;
 
     const candidateIssues = await getAllIssues(jql);
@@ -555,8 +571,8 @@ app.get("/api/ftr-transition-report", ensureConfig, async (req, res) => {
           for (const item of history.items || []) {
             if (
               String(item.field || "").toLowerCase() === "status" &&
-              String(item.fromString || "").trim().toLowerCase() === "in production" &&
-              String(item.toString || "").trim().toLowerCase() === "ready for internal review"
+              String(item.fromString || "").trim().toLowerCase() === "internal review" &&
+              String(item.toString || "").trim().toLowerCase() === "pm review"
             ) {
               results.push({
                 ...normalized,
@@ -577,18 +593,14 @@ app.get("/api/ftr-transition-report", ensureConfig, async (req, res) => {
 
     await Promise.all(
       Array.from(
-        {
-          length: Math.min(
-            CHANGELOG_CONCURRENCY,
-            candidateIssues.length
-          )
-        },
+        { length: Math.min(CHANGELOG_CONCURRENCY, candidateIssues.length) },
         () => worker()
       )
     );
 
     results.sort(
-      (a, b) => new Date(a.transitionDate) - new Date(b.transitionDate)
+      (a, b) =>
+        new Date(a.transitionDate) - new Date(b.transitionDate)
     );
 
     const payload = {
@@ -596,8 +608,8 @@ app.get("/api/ftr-transition-report", ensureConfig, async (req, res) => {
       project: PROJECT_KEY,
       from,
       to,
-      fromStatus: "In Production",
-      toStatus: "Ready for Internal Review",
+      fromStatus: "Internal Review",
+      toStatus: "PM Review",
       count: results.length,
       uniqueIssueCount: new Set(results.map(x => x.key)).size,
       issues: results
@@ -617,6 +629,7 @@ app.get("/api/ftr-transition-report", ensureConfig, async (req, res) => {
 });
 
 // BUG ST TRANSITION REPORT API
+// In Progress -> In Review
 app.get("/api/bugst-transition-report", ensureConfig, async (req, res) => {
   try {
     await autoDetectTaskTypeField();
@@ -705,25 +718,23 @@ app.get("/api/bugst-transition-report", ensureConfig, async (req, res) => {
 
     await Promise.all(
       Array.from(
-        {
-          length: Math.min(
-            CHANGELOG_CONCURRENCY,
-            candidateIssues.length
-          )
-        },
+        { length: Math.min(CHANGELOG_CONCURRENCY, candidateIssues.length) },
         () => worker()
       )
     );
 
     results.sort(
-      (a, b) => new Date(a.transitionDate) - new Date(b.transitionDate)
+      (a, b) =>
+        new Date(a.transitionDate) - new Date(b.transitionDate)
     );
 
     const personWiseCount = {};
 
     results.forEach(issue => {
       const person = issue.approvedBy || "Not Set";
-      personWiseCount[person] = (personWiseCount[person] || 0) + 1;
+
+      personWiseCount[person] =
+        (personWiseCount[person] || 0) + 1;
     });
 
     const payload = {
@@ -799,7 +810,6 @@ app.get(
           `/issue/${encodeURIComponent(issueKey)}`,
           { params: { fields: "*all" } }
         ),
-
         jira.get("/field")
       ]);
 
@@ -825,10 +835,13 @@ app.get(
         issueKey,
         summary: fields.summary || "",
         status: fields.status?.name || "",
+
         selectedDueDateFieldId: DUE_DATE_TIME_FIELD_ID,
         selectedDueDateValue: fields[DUE_DATE_TIME_FIELD_ID] ?? null,
         standardDueDate: fields.duedate ?? null,
+        proposedDeliveryFieldId: EXPECTED_DELIVERY_FIELD_ID,
         proposedDeliveryDate: fields[EXPECTED_DELIVERY_FIELD_ID] ?? null,
+
         dateRelatedFields
       });
     } catch (error) {
@@ -857,7 +870,7 @@ app.get("/api/due-tasks", ensureConfig, async (req, res) => {
   }
 });
 
-// BUG ST API - EXISTING
+// BUG ST API
 app.get("/api/bugst-check", ensureConfig, async (req, res) => {
   try {
     const rawIssues = await getAllIssues(buildJql(req.query));
