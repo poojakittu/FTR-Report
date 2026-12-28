@@ -76,35 +76,35 @@ td.num,th.num{text-align:right}td.center,th.center{text-align:center}
  <p class="intro">Hi Team,<br>Please find below the consolidated <strong>QA Quality Bulletin &amp; Delivery Summary</strong> for the selected review period.</p>
  
  <section class="metrics">
-  <div class="metric blue"><div class="label">TOTAL TASKS</div><div class="value" id="totalTasks">65</div><div class="note">Unique TASK records</div></div>
-  <div class="metric green"><div class="label">FTR</div><div class="value" id="ftrPercent">86.15%</div><div class="note"><span id="ftrTasks">65</span> tasks moved to PM Review · excluding Bug ST</div></div>
-  <div class="metric orange"><div class="label">BUG ST ROUNDS</div><div class="value" id="bugRounds">9</div><div class="note">Unique Bug ST tasks · In Progress → In Review</div></div>
+  <div class="metric blue"><div class="label">TOTAL TASKS</div><div class="value" id="totalTasks">—</div><div class="note">Unique TASK records</div></div>
+  <div class="metric green"><div class="label">FTR</div><div class="value" id="ftrPercent">—</div><div class="note"><span id="ftrTasks">—</span> tasks moved to PM Review · excluding Bug ST</div></div>
+  <div class="metric orange"><div class="label">BUG ST ROUNDS</div><div class="value" id="bugRounds">—</div><div class="note">Unique Bug ST tasks · In Progress → In Review</div></div>
  </section>
 
  <section class="section">
   <div class="section-head"><h2>📈 PM Review Transition (Last 4 Weeks) &amp; Trends</h2><span class="hint">Weekly Progression · Weekdays only (Mon–Fri)</span></div>
   <div class="table-wrap ftr-compare-wrap">
    <table class="ftr-compare-table">
-    <thead><tr id="weeklyHead"><th>CHANNEL</th><th>30 Nov – 04 Dec<br><span style="font-size:11px;font-weight:400">WEEK 1</span></th><th>07 Dec – 11 Dec<br><span style="font-size:11px;font-weight:400">WEEK 2</span></th><th>14 Dec – 18 Dec<br><span style="font-size:11px;font-weight:400">WEEK 3</span></th><th>21 Dec – 25 Dec<br><span style="font-size:11px;font-weight:400">SELECTED PERIOD</span></th><th>TREND</th></tr></thead>
-    <tbody id="weeklyRows"><tr><td>Design</td><td><span class="pill good">92.9%</span></td><td><span class="pill good">92.3%</span></td><td><span class="pill good">91.7%</span></td><td><span class="pill mid">87.1%</span></td><td><span class="pill trend-pill trend-down">▼ -5.8%</span></td></tr><tr><td>Developer (Banner)</td><td><span class="pill good">100.0%</span></td><td><span class="pill good">100.0%</span></td><td><span class="pill">—</span></td><td><span class="pill">—</span></td><td><span class="pill trend-pill trend-flat">● 0.0%</span></td></tr><tr><td>Video</td><td><span class="pill good">90.9%</span></td><td><span class="pill mid">87.5%</span></td><td><span class="pill good">96.8%</span></td><td><span class="pill good">91.7%</span></td><td><span class="pill trend-pill trend-up">▲ +0.8%</span></td></tr><tr class="overall-row"><td>Overall</td><td><span class="pill good">92.9%</span></td><td><span class="pill good">92.3%</span></td><td><span class="pill good">94.0%</span></td><td><span class="pill mid">87.8%</span></td><td><span class="pill trend-pill trend-down">▼ -5.0%</span></td></tr></tbody>
+    <thead><tr id="weeklyHead"><th>CHANNEL</th><th>WEEK 1 PM REVIEW</th><th>WEEK 2 PM REVIEW</th><th>WEEK 3 PM REVIEW</th><th>WEEK 4 PM REVIEW</th><th>TREND</th></tr></thead>
+    <tbody id="weeklyRows"><tr><td colspan="6" class="empty">Select a date range and load the report.</td></tr></tbody>
    </table>
   </div>
-  <div id="weeklyTrendNote" class="trend-note">**Overall PM Review:** 92.9% in the first week → 87.8% in the latest week (-5.0 percentage points). **Highest improvement:** Video (+0.8 percentage points). **Lowest trend:** Design (-5.8 percentage points).</div>
+  <div id="weeklyTrendNote" class="trend-note">Channel improvement comparison will appear after you load a date range.</div>
  </section>
 
  <section class="section">
   <div class="section-head"><h2>📊 Asset-wise PM Review Performance</h2><span class="hint">Based on Jira transition records</span></div>
-  <div class="table-wrap"><table><thead><tr><th>ASSET TYPE</th><th class="num">TASK</th><th class="num">BUG ST TASKS</th><th class="center">PM REVIEW %</th></tr></thead><tbody id="assetRows"><tr><td>Design</td><td class="num"><button class="count-link" type="button" data-mode="ftr" data-asset="Design" title="View 54 PM Review tasks">54</button></td><td class="num"><button class="count-link" type="button" data-mode="bug" data-asset="Design" title="View 8 Bug ST tasks">8</button></td><td class="center"><span class="pill mid">87%</span></td></tr><tr><td>Video</td><td class="num"><button class="count-link" type="button" data-mode="ftr" data-asset="Video" title="View 11 PM Review tasks">11</button></td><td class="num"><button class="count-link" type="button" data-mode="bug" data-asset="Video" title="View 1 Bug ST tasks">1</button></td><td class="center"><span class="pill good">92%</span></td></tr></tbody></table></div>
+  <div class="table-wrap"><table><thead><tr><th>ASSET TYPE</th><th class="num">TASK</th><th class="num">BUG ST TASKS</th><th class="center">PM REVIEW %</th></tr></thead><tbody id="assetRows"><tr><td colspan="4" class="empty">Select a date range and refresh the report.</td></tr></tbody></table></div>
  </section>
 
  <section class="section green">
   <div class="section-head"><h2>🏆 Top Performers</h2><span class="hint">PM Review task contributors · zero Bug ST</span></div>
-  <div class="table-wrap"><table><thead><tr><th>NAME</th><th>ASSET TYPE</th><th class="num">TASK</th><th class="num">PM REVIEW TASKS</th></tr></thead><tbody id="performerRows"><tr><td>Rishabh Chauhan</td><td>Design</td><td class="num"><b>4</b></td><td class="num"><span class="pill good">100%</span></td></tr><tr><td>Dheeraj Kumar</td><td>Video</td><td class="num"><b>3</b></td><td class="num"><span class="pill good">100%</span></td></tr><tr><td>Harshit Kapoor</td><td>Design</td><td class="num"><b>3</b></td><td class="num"><span class="pill good">100%</span></td></tr><tr><td>Mukul Kamboj</td><td>Video</td><td class="num"><b>3</b></td><td class="num"><span class="pill good">100%</span></td></tr><tr><td>Prateek Jangra</td><td>Design</td><td class="num"><b>3</b></td><td class="num"><span class="pill good">100%</span></td></tr></tbody></table></div>
+  <div class="table-wrap"><table><thead><tr><th>NAME</th><th>ASSET TYPE</th><th class="num">TASK</th><th class="num">PM REVIEW TASKS</th></tr></thead><tbody id="performerRows"><tr><td colspan="4" class="empty">Select a date range and load the report.</td></tr></tbody></table></div>
  </section>
 
  <section class="section orange">
   <div class="section-head"><h2>⚠️ Improvement Areas</h2><span class="hint">Bug ST owners in selected period</span></div>
-  <div class="table-wrap"><table><thead><tr><th>NAME</th><th>ASSET TYPE</th><th class="num">TOTAL TASKS</th><th class="num">BUG TASKS</th><th class="center">PM REVIEW %</th></tr></thead><tbody id="improvementRows"><tr><td>Raman Sajwan</td><td>Design</td><td class="num">3</td><td class="num">1</td><td class="center"><span class="pill bad">67%</span></td></tr><tr><td>Shubham Chauhan</td><td>Video</td><td class="num">3</td><td class="num">1</td><td class="center"><span class="pill bad">67%</span></td></tr><tr><td>Mahima Joshi</td><td>Design</td><td class="num">11</td><td class="num">1</td><td class="center"><span class="pill good">91%</span></td></tr><tr><td>Manish Bhardwaj</td><td>Design</td><td class="num">13</td><td class="num">4</td><td class="center"><span class="pill bad">69%</span></td></tr></tbody></table></div>
+  <div class="table-wrap"><table><thead><tr><th>NAME</th><th>ASSET TYPE</th><th class="num">TOTAL TASKS</th><th class="num">BUG TASKS</th><th class="center">PM REVIEW %</th></tr></thead><tbody id="improvementRows"><tr><td colspan="5" class="empty">Select a date range and load the report.</td></tr></tbody></table></div>
  </section>
 
 </div>
