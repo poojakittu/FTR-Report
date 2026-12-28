@@ -1,3 +1,4 @@
+
 name: Weekly QA Report
 
 on:
@@ -18,13 +19,19 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install Playwright
+      - name: Install dependencies
         run: |
-          npm install --no-save playwright
+          npm install --no-save playwright nodemailer
           npx playwright install --with-deps chromium
 
       - name: Generate HTML Report
         run: node automation/report.js
+
+      - name: Send HTML Report Email
+        env:
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+        run: node automation/send-report.js
 
       - name: Upload HTML Report
         uses: actions/upload-artifact@v4
