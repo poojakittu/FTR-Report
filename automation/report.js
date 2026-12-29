@@ -1,4 +1,3 @@
-
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
@@ -36,7 +35,6 @@ async function createOutlookHtml(browser, html) {
     });
 
     const result = await emailPage.evaluate(() => {
-
       // Apply explicit Outlook-friendly colours
       const styles = {
         body: {
@@ -52,24 +50,24 @@ async function createOutlookHtml(browser, html) {
         },
 
         ".hero": {
-          backgroundColor: "#103B5D",
+          backgroundColor: "#17365D",
           color: "#FFFFFF",
           padding: "28px 42px 25px"
         },
 
         ".hero h1": {
           color: "#FFFFFF",
-          backgroundColor: "#103B5D"
+          backgroundColor: "#17365D"
         },
 
         ".kicker": {
-          backgroundColor: "#0B456A",
+          backgroundColor: "#24476B",
           color: "#FFFFFF",
           border: "1px solid #38C3FB"
         },
 
         ".period": {
-          backgroundColor: "#103B5D",
+          backgroundColor: "#17365D",
           color: "#D9ECFF",
           fontSize: "16px",
           fontWeight: "700"
@@ -127,7 +125,7 @@ async function createOutlookHtml(browser, html) {
         },
 
         ".section h2": {
-          color: "#103B5D"
+          color: "#17365D"
         },
 
         ".section.green h2": {
@@ -149,7 +147,7 @@ async function createOutlookHtml(browser, html) {
         },
 
         "thead th": {
-          backgroundColor: "#103B5D",
+          backgroundColor: "#17365D",
           color: "#FFFFFF",
           border: "1px solid #46637C",
           fontWeight: "700"
@@ -191,7 +189,7 @@ async function createOutlookHtml(browser, html) {
 
         ".panel h3": {
           backgroundColor: "#EAF2F9",
-          color: "#103B5D"
+          color: "#17365D"
         },
 
         ".performer": {
@@ -280,18 +278,18 @@ async function createOutlookHtml(browser, html) {
       };
 
       setStyle(".hero", {
-        "background-color": "#103B5D",
+        "background-color": "#17365D",
         color: "#FFFFFF"
       });
 
       setStyle(".hero h1", {
         color: "#FFFFFF",
-        "background-color": "#103B5D"
+        "background-color": "#17365D"
       });
 
       setStyle(".period", {
         color: "#D9ECFF",
-        "background-color": "#103B5D"
+        "background-color": "#17365D"
       });
 
       setStyle(".period strong", {
@@ -314,7 +312,7 @@ async function createOutlookHtml(browser, html) {
       });
 
       setStyle("thead th", {
-        "background-color": "#103B5D",
+        "background-color": "#17365D",
         color: "#FFFFFF"
       });
 
@@ -490,6 +488,10 @@ async function main() {
         );
       }
     }
+
+    // Save Outlook-styled HTML to the dated report too.
+    // GitHub workflow copies this file to latest-report.html afterward.
+    fs.writeFileSync(reportPath, outlookHtml, "utf8");
 
     // Save updated email report
     const latestReportPath = path.join(
