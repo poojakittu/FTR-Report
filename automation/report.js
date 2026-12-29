@@ -12,6 +12,7 @@ function isoDate(date) {
 
 function getLastWeekDates() {
   const now = new Date();
+
   const monday = new Date(now);
   const day = (now.getUTCDay() + 6) % 7;
 
@@ -40,6 +41,10 @@ async function main() {
   });
 
   try {
+    page.on("pageerror", error => {
+      console.error("Dashboard page error:", error.message);
+    });
+
     await page.goto(DASHBOARD_URL, {
       waitUntil: "domcontentloaded",
       timeout: 60000
@@ -48,32 +53,70 @@ async function main() {
     await page.locator("#startDate").fill(from);
     await page.locator("#endDate").fill(to);
 
-    // Confirm dashboard is ready for processing
+    console.log("Loading dashboard data...");
+
     await page.locator("#processBtn").click();
 
-    // Wait until the dashboard has finished loading data
+    // Wait for actual report data, not just button completion
     await page.waitForFunction(() => {
       const btn = document.querySelector("#processBtn");
-      const body = document.body.innerText;
+
+      const totalTasks =
+        document.querySelector("#totalTasks")?.innerText.trim() || "";
+
+      const ftrPercent =
+        document.querySelector("#ftrPercent")?.innerText.trim() || "";
+
+      const bugRounds =
+        document.querySelector("#bugRounds")?.innerText.trim() || "";
+
+      const weeklyRows =
+        document.querySelectorAll("#weeklyRows tr").length;
+
+      const assetRows =
+        document.querySelectorAll("#assetRows tr").length;
+
+      const validNumber = value =>
+        /^\d[\d,]*$/.test(value);
 
       return (
         btn &&
         !btn.disabled &&
         btn.textContent.includes("Load Report") &&
-        !body.includes("Select a date range and load the report.")
+        validNumber(totalTasks) &&
+        ftrPercent.includes("%") &&
+        validNumber(bugRounds) &&
+        (weeklyRows > 0 || assetRows > 0)
       );
     }, { timeout: 180000 });
 
-    console.log("Dashboard data loading completed.");
+    console.log("Dashboard data verified.");
 
-    // Export only after dashboard data is loaded
-    const downloadPromise = page.waitForEvent("download");
+    // Capture KPI values before exporting
+    const kpis = await page.evaluate(() => ({
+      totalTasks:
+        document.querySelector("#totalTasks")?.innerText.trim(),
+
+      ftrPercent:
+        document.querySelector("#ftrPercent")?.innerText.trim(),
+
+      bugRounds:
+        document.querySelector("#bugRounds")?.innerText.trim()
+    }));
+
+    console.log("Report KPIs:", kpis);
+
+    // Export report
+    const downloadPromise = page.waitForEvent("download", {
+      timeout: 60000
+    });
 
     await page.locator("#exportBtn").click();
 
     const download = await downloadPromise;
 
     const reportDir = path.join(process.cwd(), "reports");
+
     fs.mkdirSync(reportDir, { recursive: true });
 
     const reportPath = path.join(
@@ -83,18 +126,31 @@ async function main() {
 
     await download.saveAs(reportPath);
 
-    // Validate exported report
+    // Validate exported HTML
     const html = fs.readFileSync(reportPath, "utf8");
+
+    if (!html || html.length < 1000) {
+      throw new Error("Exported HTML is empty or incomplete.");
+    }
+
+    for (const [key, value] of Object.entries(kpis)) {
+      if (!value || !html.includes(value)) {
+        throw new Error(
+          `Export validation failed: ${key} is missing from HTML.`
+        );
+      }
+    }
 
     if (
       html.includes("Select a date range and load the report.")
     ) {
       throw new Error(
-        "Report exported without data. Dashboard data was not populated."
+        "Blank report detected. Export cancelled."
       );
     }
 
-    console.log(`Report saved successfully: ${reportPath}`);
+    console.log("Report exported and validated successfully.");
+    console.log(`Report saved: ${reportPath}`);
 
   } finally {
     await browser.close();
