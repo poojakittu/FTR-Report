@@ -57,7 +57,7 @@ async function main() {
 
     await page.locator("#processBtn").click();
 
-    // Wait for actual report data, not just button completion
+    // Wait until actual dashboard data is populated
     await page.waitForFunction(() => {
       const btn = document.querySelector("#processBtn");
 
@@ -92,7 +92,7 @@ async function main() {
 
     console.log("Dashboard data verified.");
 
-    // Capture KPI values before exporting
+    // Capture dashboard KPI values
     const kpis = await page.evaluate(() => ({
       totalTasks:
         document.querySelector("#totalTasks")?.innerText.trim(),
@@ -106,7 +106,7 @@ async function main() {
 
     console.log("Report KPIs:", kpis);
 
-    // Export report
+    // Download populated HTML report
     const downloadPromise = page.waitForEvent("download", {
       timeout: 60000
     });
@@ -126,11 +126,13 @@ async function main() {
 
     await download.saveAs(reportPath);
 
-    // Validate exported HTML
+    // Validate downloaded HTML
     const html = fs.readFileSync(reportPath, "utf8");
 
     if (!html || html.length < 1000) {
-      throw new Error("Exported HTML is empty or incomplete.");
+      throw new Error(
+        "Exported HTML is empty or incomplete."
+      );
     }
 
     for (const [key, value] of Object.entries(kpis)) {
@@ -149,8 +151,41 @@ async function main() {
       );
     }
 
-    console.log("Report exported and validated successfully.");
+    console.log("Populated report validated successfully.");
+
+    // Copy the exact downloaded report to latest-report.html
+    const latestReportPath = path.join(
+      reportDir,
+      "latest-report.html"
+    );
+
+    fs.copyFileSync(reportPath, latestReportPath);
+
+    // Verify both reports have identical content
+    const latestHtml = fs.readFileSync(
+      latestReportPath,
+      "utf8"
+    );
+
+    if (latestHtml !== html) {
+      throw new Error(
+        "Latest report copy verification failed."
+      );
+    }
+
+    // Final KPI verification in latest report
+    for (const [key, value] of Object.entries(kpis)) {
+      if (!latestHtml.includes(value)) {
+        throw new Error(
+          `Latest report validation failed: ${key} missing.`
+        );
+      }
+    }
+
+    console.log("Latest report updated successfully.");
     console.log(`Report saved: ${reportPath}`);
+    console.log(`Latest report: ${latestReportPath}`);
+    console.log(`Report size: ${latestHtml.length} characters`);
 
   } finally {
     await browser.close();
