@@ -12,11 +12,10 @@ function isoDate(date) {
 
 function getLastWeekDates() {
   const now = new Date();
-
   const monday = new Date(now);
   const day = (now.getUTCDay() + 6) % 7;
 
-  monday.setUTCDate(now.getUTCDate() - day - 7);
+  monday.setUTCDate(monday.getUTCDate() - day - 7);
 
   const friday = new Date(monday);
   friday.setUTCDate(monday.getUTCDate() + 4);
@@ -25,6 +24,105 @@ function getLastWeekDates() {
     from: isoDate(monday),
     to: isoDate(friday)
   };
+}
+
+// Convert important CSS properties into inline styles
+async function makeOutlookCompatible(browser, html) {
+  const emailPage = await browser.newPage();
+
+  try {
+    await emailPage.setContent(html, {
+      waitUntil: "load",
+      timeout: 60000
+    });
+
+    const emailHtml = await emailPage.evaluate(() => {
+      const properties = [
+        "color",
+        "background-color",
+        "font-family",
+        "font-size",
+        "font-weight",
+        "font-style",
+        "text-align",
+        "text-decoration",
+        "line-height",
+        "padding",
+        "padding-top",
+        "padding-right",
+        "padding-bottom",
+        "padding-left",
+        "margin",
+        "border",
+        "border-top",
+        "border-right",
+        "border-bottom",
+        "border-left",
+        "border-collapse",
+        "border-spacing",
+        "border-radius",
+        "vertical-align",
+        "width",
+        "max-width",
+        "min-width",
+        "height",
+        "white-space"
+      ];
+
+      const elements = document.querySelectorAll("*");
+
+      elements.forEach(element => {
+        const computed = window.getComputedStyle(element);
+
+        properties.forEach(property => {
+          const value = computed.getPropertyValue(property);
+
+          if (
+            value &&
+            value !== "initial" &&
+            value !== "unset"
+          ) {
+            if (
+              property === "background-color" &&
+              (
+                value === "rgba(0, 0, 0, 0)" ||
+                value === "transparent"
+              )
+            ) {
+              return;
+            }
+
+            element.style.setProperty(property, value);
+          }
+        });
+
+        // Add legacy background attributes for Outlook
+        const tag = element.tagName.toLowerCase();
+
+        if (
+          ["body", "table", "td", "th"].includes(tag)
+        ) {
+          const bg = computed.backgroundColor;
+
+          if (
+            bg &&
+            bg !== "rgba(0, 0, 0, 0)" &&
+            bg !== "transparent"
+          ) {
+            element.setAttribute("bgcolor", bg);
+          }
+        }
+      });
+
+      return "<!DOCTYPE html>\n" +
+        document.documentElement.outerHTML;
+    });
+
+    return emailHtml;
+
+  } finally {
+    await emailPage.close();
+  }
 }
 
 async function main() {
@@ -57,7 +155,6 @@ async function main() {
 
     await page.locator("#processBtn").click();
 
-    // Wait until actual dashboard data is populated
     await page.waitForFunction(() => {
       const btn = document.querySelector("#processBtn");
 
@@ -92,7 +189,6 @@ async function main() {
 
     console.log("Dashboard data verified.");
 
-    // Capture dashboard KPI values
     const kpis = await page.evaluate(() => ({
       totalTasks:
         document.querySelector("#totalTasks")?.innerText.trim(),
@@ -106,7 +202,6 @@ async function main() {
 
     console.log("Report KPIs:", kpis);
 
-    // Download populated HTML report
     const downloadPromise = page.waitForEvent("download", {
       timeout: 60000
     });
@@ -126,19 +221,17 @@ async function main() {
 
     await download.saveAs(reportPath);
 
-    // Validate downloaded HTML
+    // Validate original downloaded report
     const html = fs.readFileSync(reportPath, "utf8");
 
     if (!html || html.length < 1000) {
-      throw new Error(
-        "Exported HTML is empty or incomplete."
-      );
+      throw new Error("Exported HTML is empty or incomplete.");
     }
 
     for (const [key, value] of Object.entries(kpis)) {
       if (!value || !html.includes(value)) {
         throw new Error(
-          `Export validation failed: ${key} is missing from HTML.`
+          `Export validation failed: ${key} is missing.`
         );
       }
     }
@@ -146,34 +239,52 @@ async function main() {
     if (
       html.includes("Select a date range and load the report.")
     ) {
-      throw new Error(
-        "Blank report detected. Export cancelled."
-      );
+      throw new Error("Blank report detected. Export cancelled.");
     }
 
-    console.log("Populated report validated successfully.");
+    console.log("Original report validated successfully.");
 
-    // Copy the exact downloaded report to latest-report.html
+    // Create Outlook-compatible HTML
+    const outlookHtml = await makeOutlookCompatible(
+      browser,
+      html
+    );
+
+    if (!outlookHtml || outlookHtml.length < 1000) {
+      throw new Error("Outlook HTML conversion failed.");
+    }
+
+    for (const [key, value] of Object.entries(kpis)) {
+      if (!outlookHtml.includes(value)) {
+        throw new Error(
+          `Outlook report validation failed: ${key} missing.`
+        );
+      }
+    }
+
+    console.log("Outlook-compatible styling applied.");
+
+    // Save email-compatible report as latest report
     const latestReportPath = path.join(
       reportDir,
       "latest-report.html"
     );
 
-    fs.copyFileSync(reportPath, latestReportPath);
+    fs.writeFileSync(
+      latestReportPath,
+      outlookHtml,
+      "utf8"
+    );
 
-    // Verify both reports have identical content
     const latestHtml = fs.readFileSync(
       latestReportPath,
       "utf8"
     );
 
-    if (latestHtml !== html) {
-      throw new Error(
-        "Latest report copy verification failed."
-      );
+    if (latestHtml !== outlookHtml) {
+      throw new Error("Latest report verification failed.");
     }
 
-    // Final KPI verification in latest report
     for (const [key, value] of Object.entries(kpis)) {
       if (!latestHtml.includes(value)) {
         throw new Error(
@@ -183,8 +294,8 @@ async function main() {
     }
 
     console.log("Latest report updated successfully.");
-    console.log(`Report saved: ${reportPath}`);
-    console.log(`Latest report: ${latestReportPath}`);
+    console.log(`Original report: ${reportPath}`);
+    console.log(`Email report: ${latestReportPath}`);
     console.log(`Report size: ${latestHtml.length} characters`);
 
   } finally {
