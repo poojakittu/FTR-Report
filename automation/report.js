@@ -1,3 +1,4 @@
+
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
@@ -11,7 +12,6 @@ function isoDate(date) {
 
 function getLastWeekDates() {
   const now = new Date();
-
   const monday = new Date(now);
   const day = (now.getUTCDay() + 6) % 7;
 
@@ -48,18 +48,25 @@ async function main() {
     await page.locator("#startDate").fill(from);
     await page.locator("#endDate").fill(to);
 
+    // Confirm dashboard is ready for processing
     await page.locator("#processBtn").click();
 
+    // Wait until the dashboard has finished loading data
     await page.waitForFunction(() => {
       const btn = document.querySelector("#processBtn");
+      const body = document.body.innerText;
 
       return (
         btn &&
         !btn.disabled &&
-        btn.textContent.includes("Load Report")
+        btn.textContent.includes("Load Report") &&
+        !body.includes("Select a date range and load the report.")
       );
     }, { timeout: 180000 });
 
+    console.log("Dashboard data loading completed.");
+
+    // Export only after dashboard data is loaded
     const downloadPromise = page.waitForEvent("download");
 
     await page.locator("#exportBtn").click();
@@ -67,7 +74,6 @@ async function main() {
     const download = await downloadPromise;
 
     const reportDir = path.join(process.cwd(), "reports");
-
     fs.mkdirSync(reportDir, { recursive: true });
 
     const reportPath = path.join(
@@ -77,13 +83,25 @@ async function main() {
 
     await download.saveAs(reportPath);
 
-    console.log(`Report saved: ${reportPath}`);
+    // Validate exported report
+    const html = fs.readFileSync(reportPath, "utf8");
+
+    if (
+      html.includes("Select a date range and load the report.")
+    ) {
+      throw new Error(
+        "Report exported without data. Dashboard data was not populated."
+      );
+    }
+
+    console.log(`Report saved successfully: ${reportPath}`);
+
   } finally {
     await browser.close();
   }
 }
 
 main().catch(error => {
-  console.error(error);
+  console.error("Report generation failed:", error);
   process.exit(1);
 });
