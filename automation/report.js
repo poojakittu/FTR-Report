@@ -26,8 +26,7 @@ function getLastWeekDates() {
   };
 }
 
-// Convert important CSS properties into inline styles
-async function makeOutlookCompatible(browser, html) {
+async function createOutlookHtml(browser, html) {
   const emailPage = await browser.newPage();
 
   try {
@@ -36,7 +35,199 @@ async function makeOutlookCompatible(browser, html) {
       timeout: 60000
     });
 
-    const emailHtml = await emailPage.evaluate(() => {
+    const result = await emailPage.evaluate(() => {
+
+      // Apply explicit Outlook-friendly colours
+      const styles = {
+        body: {
+          backgroundColor: "#EEF3F8",
+          color: "#26364A",
+          fontFamily: "Arial, Helvetica, sans-serif"
+        },
+
+        ".report": {
+          backgroundColor: "#FFFFFF",
+          color: "#26364A",
+          border: "1px solid #D6E0E9"
+        },
+
+        ".hero": {
+          backgroundColor: "#103B5D",
+          color: "#FFFFFF",
+          padding: "28px 42px 25px"
+        },
+
+        ".hero h1": {
+          color: "#FFFFFF",
+          backgroundColor: "#103B5D"
+        },
+
+        ".kicker": {
+          backgroundColor: "#0B456A",
+          color: "#FFFFFF",
+          border: "1px solid #38C3FB"
+        },
+
+        ".period": {
+          backgroundColor: "#103B5D",
+          color: "#D9ECFF",
+          fontSize: "16px",
+          fontWeight: "700"
+        },
+
+        ".period strong": {
+          color: "#FFFFFF"
+        },
+
+        ".content": {
+          backgroundColor: "#FFFFFF",
+          color: "#26364A"
+        },
+
+        ".intro": {
+          color: "#26364A",
+          backgroundColor: "#FFFFFF"
+        },
+
+        ".metric": {
+          border: "1px solid #D8E2EC",
+          textAlign: "center"
+        },
+
+        ".metric.blue": {
+          backgroundColor: "#E4F3FF",
+          color: "#123F66",
+          border: "1px solid #8AC9F0"
+        },
+
+        ".metric.green": {
+          backgroundColor: "#E2F7E9",
+          color: "#126B35",
+          border: "1px solid #8DD7A5"
+        },
+
+        ".metric.orange": {
+          backgroundColor: "#FFF0DB",
+          color: "#914000",
+          border: "1px solid #F5BD7B"
+        },
+
+        ".metric .label": {
+          color: "inherit",
+          fontWeight: "800"
+        },
+
+        ".metric .value": {
+          color: "inherit",
+          fontWeight: "800"
+        },
+
+        ".metric .note": {
+          color: "inherit"
+        },
+
+        ".section h2": {
+          color: "#103B5D"
+        },
+
+        ".section.green h2": {
+          color: "#126B35"
+        },
+
+        ".section.orange h2": {
+          color: "#914000"
+        },
+
+        ".hint": {
+          color: "#42566B"
+        },
+
+        "table": {
+          backgroundColor: "#FFFFFF",
+          color: "#26364A",
+          borderCollapse: "collapse"
+        },
+
+        "thead th": {
+          backgroundColor: "#103B5D",
+          color: "#FFFFFF",
+          border: "1px solid #46637C",
+          fontWeight: "700"
+        },
+
+        "tbody td": {
+          color: "#26364A",
+          backgroundColor: "#FFFFFF",
+          borderBottom: "1px solid #D8E2EC"
+        },
+
+        "tbody tr:nth-child(even) td": {
+          backgroundColor: "#F1F5F9",
+          color: "#26364A"
+        },
+
+        ".good": {
+          backgroundColor: "#D9F5E3",
+          color: "#075C2B",
+          border: "1px solid #75C995"
+        },
+
+        ".mid": {
+          backgroundColor: "#FFF0CC",
+          color: "#814500",
+          border: "1px solid #E9B95C"
+        },
+
+        ".bad": {
+          backgroundColor: "#FFE2E2",
+          color: "#A71919",
+          border: "1px solid #E99A9A"
+        },
+
+        ".panel": {
+          backgroundColor: "#FFFFFF",
+          border: "1px solid #D8E2EC"
+        },
+
+        ".panel h3": {
+          backgroundColor: "#EAF2F9",
+          color: "#103B5D"
+        },
+
+        ".performer": {
+          backgroundColor: "#FFFFFF",
+          color: "#26364A"
+        },
+
+        ".footer": {
+          backgroundColor: "#FFFFFF",
+          color: "#53677D"
+        }
+      };
+
+      // Apply CSS rules and convert them into inline styles
+      const styleTag = document.createElement("style");
+
+      styleTag.textContent = Object.entries(styles)
+        .map(([selector, properties]) => {
+          const css = Object.entries(properties)
+            .map(([key, value]) => {
+              const property = key.replace(
+                /[A-Z]/g,
+                letter => "-" + letter.toLowerCase()
+              );
+
+              return `${property}:${value} !important;`;
+            })
+            .join("");
+
+          return `${selector}{${css}}`;
+        })
+        .join("\n");
+
+      document.head.appendChild(styleTag);
+
+      // Capture computed styles and make them inline
       const properties = [
         "color",
         "background-color",
@@ -48,77 +239,115 @@ async function makeOutlookCompatible(browser, html) {
         "text-decoration",
         "line-height",
         "padding",
-        "padding-top",
-        "padding-right",
-        "padding-bottom",
-        "padding-left",
         "margin",
         "border",
-        "border-top",
-        "border-right",
-        "border-bottom",
-        "border-left",
         "border-collapse",
-        "border-spacing",
-        "border-radius",
         "vertical-align",
         "width",
-        "max-width",
-        "min-width",
-        "height",
-        "white-space"
+        "max-width"
       ];
 
-      const elements = document.querySelectorAll("*");
-
-      elements.forEach(element => {
-        const computed = window.getComputedStyle(element);
+      document.querySelectorAll(
+        "body, .report, .hero, .hero *, .content, .content *, table, tr, th, td, .footer"
+      ).forEach(element => {
+        const computed = getComputedStyle(element);
 
         properties.forEach(property => {
           const value = computed.getPropertyValue(property);
 
-          if (
-            value &&
-            value !== "initial" &&
-            value !== "unset"
-          ) {
-            if (
-              property === "background-color" &&
-              (
-                value === "rgba(0, 0, 0, 0)" ||
-                value === "transparent"
-              )
-            ) {
-              return;
-            }
-
+          if (value) {
             element.style.setProperty(property, value);
           }
         });
 
-        // Add legacy background attributes for Outlook
-        const tag = element.tagName.toLowerCase();
+        const background = computed.backgroundColor;
 
         if (
-          ["body", "table", "td", "th"].includes(tag)
+          background &&
+          background !== "rgba(0, 0, 0, 0)"
         ) {
-          const bg = computed.backgroundColor;
-
-          if (
-            bg &&
-            bg !== "rgba(0, 0, 0, 0)" &&
-            bg !== "transparent"
-          ) {
-            element.setAttribute("bgcolor", bg);
-          }
+          element.setAttribute("bgcolor", background);
         }
       });
+
+      // Explicit final colours for important sections
+      const setStyle = (selector, values) => {
+        document.querySelectorAll(selector).forEach(element => {
+          Object.entries(values).forEach(([key, value]) => {
+            element.style.setProperty(key, value, "important");
+          });
+        });
+      };
+
+      setStyle(".hero", {
+        "background-color": "#103B5D",
+        color: "#FFFFFF"
+      });
+
+      setStyle(".hero h1", {
+        color: "#FFFFFF",
+        "background-color": "#103B5D"
+      });
+
+      setStyle(".period", {
+        color: "#D9ECFF",
+        "background-color": "#103B5D"
+      });
+
+      setStyle(".period strong", {
+        color: "#FFFFFF"
+      });
+
+      setStyle(".metric.blue", {
+        "background-color": "#E4F3FF",
+        color: "#123F66"
+      });
+
+      setStyle(".metric.green", {
+        "background-color": "#E2F7E9",
+        color: "#126B35"
+      });
+
+      setStyle(".metric.orange", {
+        "background-color": "#FFF0DB",
+        color: "#914000"
+      });
+
+      setStyle("thead th", {
+        "background-color": "#103B5D",
+        color: "#FFFFFF"
+      });
+
+      setStyle(".good", {
+        "background-color": "#D9F5E3",
+        color: "#075C2B"
+      });
+
+      setStyle(".mid", {
+        "background-color": "#FFF0CC",
+        color: "#814500"
+      });
+
+      setStyle(".bad", {
+        "background-color": "#FFE2E2",
+        color: "#A71919"
+      });
+
+      // Remove interactive dashboard controls from email
+      document.querySelectorAll(
+        "button, input, select, textarea, .loading-overlay, .modal"
+      ).forEach(element => element.remove());
+
+      // Remove scripts so email remains static
+      document.querySelectorAll("script").forEach(
+        element => element.remove()
+      );
 
       return "<!DOCTYPE html>\n" +
         document.documentElement.outerHTML;
     });
 
-    return emailHtml;
+    return result;
 
   } finally {
     await emailPage.close();
@@ -221,7 +450,7 @@ async function main() {
 
     await download.saveAs(reportPath);
 
-    // Validate original downloaded report
+    // Validate original report
     const html = fs.readFileSync(reportPath, "utf8");
 
     if (!html || html.length < 1000) {
@@ -231,7 +460,7 @@ async function main() {
     for (const [key, value] of Object.entries(kpis)) {
       if (!value || !html.includes(value)) {
         throw new Error(
-          `Export validation failed: ${key} is missing.`
+          `Export validation failed: ${key} missing.`
         );
       }
     }
@@ -239,32 +468,30 @@ async function main() {
     if (
       html.includes("Select a date range and load the report.")
     ) {
-      throw new Error("Blank report detected. Export cancelled.");
+      throw new Error("Blank report detected.");
     }
 
-    console.log("Original report validated successfully.");
+    console.log("Original report validated.");
 
-    // Create Outlook-compatible HTML
-    const outlookHtml = await makeOutlookCompatible(
+    // Generate Outlook-friendly coloured HTML
+    const outlookHtml = await createOutlookHtml(
       browser,
       html
     );
 
     if (!outlookHtml || outlookHtml.length < 1000) {
-      throw new Error("Outlook HTML conversion failed.");
+      throw new Error("Outlook HTML generation failed.");
     }
 
     for (const [key, value] of Object.entries(kpis)) {
       if (!outlookHtml.includes(value)) {
         throw new Error(
-          `Outlook report validation failed: ${key} missing.`
+          `Outlook report missing KPI: ${key}`
         );
       }
     }
 
-    console.log("Outlook-compatible styling applied.");
-
-    // Save email-compatible report as latest report
+    // Save updated email report
     const latestReportPath = path.join(
       reportDir,
       "latest-report.html"
@@ -285,14 +512,7 @@ async function main() {
       throw new Error("Latest report verification failed.");
     }
 
-    for (const [key, value] of Object.entries(kpis)) {
-      if (!latestHtml.includes(value)) {
-        throw new Error(
-          `Latest report validation failed: ${key} missing.`
-        );
-      }
-    }
-
+    console.log("Outlook colours applied successfully.");
     console.log("Latest report updated successfully.");
     console.log(`Original report: ${reportPath}`);
     console.log(`Email report: ${latestReportPath}`);
