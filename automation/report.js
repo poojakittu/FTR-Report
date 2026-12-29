@@ -12,17 +12,22 @@ async function createOutlookHtml(browser, html) {
       const NAVY = "#103B5D";
       const WHITE = "#FFFFFF";
 
-      // Convert the header DIV into a real HTML table cell.
-      // Outlook supports table-cell background colours more reliably.
+      // Remove dashboard-only elements.
+      document.querySelectorAll(
+        ".filters, button, input, select, textarea, " +
+        ".loading-overlay, .modal, script"
+      ).forEach(el => el.remove());
+
+      // Convert the main header into an Outlook-safe table.
       const hero = document.querySelector(".hero");
 
       if (hero) {
         const table = document.createElement("table");
         table.setAttribute("role", "presentation");
         table.setAttribute("width", "100%");
-        table.setAttribute("border", "0");
         table.setAttribute("cellpadding", "0");
         table.setAttribute("cellspacing", "0");
+        table.setAttribute("border", "0");
 
         table.style.width = "100%";
         table.style.borderCollapse = "collapse";
@@ -40,100 +45,139 @@ async function createOutlookHtml(browser, html) {
           td.appendChild(hero.firstChild);
         }
 
-        tr.appendChild(td);
-        table.appendChild(tr);
-        hero.replaceWith(table);
-
         td.querySelectorAll("*").forEach(el => {
           el.style.setProperty("color", WHITE, "important");
         });
+
+        td.querySelector(".kicker")?.style.setProperty(
+          "background-color", "#0B456A", "important"
+        );
+
+        const kicker = td.querySelector(".kicker");
+        if (kicker) {
+          kicker.style.color = "#38C3FB";
+          kicker.style.border = "1px solid #00A8E8";
+        }
+
+        const period = td.querySelector(".period");
+        if (period) {
+          period.style.color = "#A8D0F7";
+        }
+
+        tr.appendChild(td);
+        table.appendChild(tr);
+        hero.replaceWith(table);
       }
 
-      // Make review period readable.
-      document.querySelectorAll(".period").forEach(el => {
-        el.style.setProperty("color", WHITE, "important");
-        el.style.setProperty("background-color", NAVY, "important");
-      });
+      // Convert three KPI cards into one table row.
+      const metrics = document.querySelector(".metrics");
 
-      document.querySelectorAll(".period strong").forEach(el => {
-        el.style.setProperty("color", WHITE, "important");
-      });
+      if (metrics) {
+        const cards = Array.from(
+          metrics.querySelectorAll(".metric")
+        );
 
-      // Apply Outlook-friendly inline styles and bgcolor attributes.
+        const table = document.createElement("table");
+        table.setAttribute("role", "presentation");
+        table.setAttribute("width", "100%");
+        table.setAttribute("cellpadding", "0");
+        table.setAttribute("cellspacing", "0");
+        table.setAttribute("border", "0");
+
+        table.style.width = "100%";
+        table.style.borderCollapse = "separate";
+        table.style.borderSpacing = "10px 0";
+        table.style.margin = "0 0 28px";
+
+        const tr = document.createElement("tr");
+
+        cards.forEach(card => {
+          const td = document.createElement("td");
+          const computed = getComputedStyle(card);
+
+          td.setAttribute(
+            "bgcolor",
+            computed.backgroundColor
+          );
+
+          td.style.backgroundColor = computed.backgroundColor;
+          td.style.border = computed.border;
+          td.style.borderRadius = "12px";
+          td.style.padding = "18px 10px";
+          td.style.textAlign = "center";
+          td.style.verticalAlign = "middle";
+          td.style.width = "33.33%";
+
+          while (card.firstChild) {
+            td.appendChild(card.firstChild);
+          }
+
+          td.querySelectorAll("*").forEach(el => {
+            const style = getComputedStyle(el);
+
+            el.style.color = style.color;
+            el.style.fontFamily = "Arial, Helvetica, sans-serif";
+            el.style.fontWeight = style.fontWeight;
+            el.style.fontSize = style.fontSize;
+            el.style.textAlign = "center";
+            el.style.margin = "4px 0";
+          });
+
+          tr.appendChild(td);
+        });
+
+        table.appendChild(tr);
+        metrics.replaceWith(table);
+      }
+
+      // Apply explicit Outlook-friendly styles.
       const rules = {
         body: {
           color: "#26364A",
-          "font-family": "Arial, Helvetica, sans-serif",
-          "background-color": "#EEF3F8"
+          "background-color": "#EEF3F8",
+          "font-family": "Arial, Helvetica, sans-serif"
         },
         ".report": {
-          color: "#26364A",
-          "background-color": "#FFFFFF"
+          "background-color": "#FFFFFF",
+          color: "#26364A"
         },
         ".content": {
-          color: "#26364A",
-          "background-color": "#FFFFFF"
+          "background-color": "#FFFFFF",
+          color: "#26364A"
         },
         ".intro": {
-          color: "#26364A",
-          "background-color": "#FFFFFF"
-        },
-        ".metric.blue": {
-          color: "#123F66",
-          "background-color": "#E4F3FF"
-        },
-        ".metric.green": {
-          color: "#126B35",
-          "background-color": "#E2F7E9"
-        },
-        ".metric.orange": {
-          color: "#914000",
-          "background-color": "#FFF0DB"
-        },
-        ".section h2": {
-          color: NAVY
-        },
-        ".section.green h2": {
-          color: "#126B35"
-        },
-        ".section.orange h2": {
-          color: "#914000"
+          color: "#3C4C63"
         },
         "thead th": {
-          color: WHITE,
-          "background-color": NAVY
+          "background-color": NAVY,
+          color: WHITE
         },
         "tbody td": {
-          color: "#26364A",
-          "background-color": "#FFFFFF"
-        },
-        "tbody tr:nth-child(even) td": {
-          color: "#26364A",
-          "background-color": "#F1F5F9"
+          "background-color": "#FFFFFF",
+          color: "#26364A"
         },
         ".good": {
-          color: "#075C2B",
-          "background-color": "#D9F5E3"
+          "background-color": "#D9F5E3",
+          color: "#075C2B"
         },
         ".mid": {
-          color: "#814500",
-          "background-color": "#FFF0CC"
+          "background-color": "#FFF0CC",
+          color: "#814500"
         },
         ".bad": {
-          color: "#A71919",
-          "background-color": "#FFE2E2"
+          "background-color": "#FFE2E2",
+          color: "#A71919"
         },
         ".panel": {
-          color: "#26364A",
           "background-color": "#FFFFFF"
         },
         ".panel h3": {
-          color: NAVY,
-          "background-color": "#EAF2F9"
+          "background-color": "#EAF2F9",
+          color: NAVY
         },
         ".footer": {
-          color: "#53677D",
-          "background-color": "#FFFFFF"
+          "background-color": "#FFFFFF",
+          color: "#53677D"
         }
       };
 
@@ -145,48 +189,51 @@ async function createOutlookHtml(browser, html) {
         });
       });
 
-      // Inline computed styles.
-      const properties = [
-        "color",
-        "background-color",
-        "font-family",
-        "font-size",
-        "font-weight",
-        "text-align",
-        "line-height",
-        "padding",
-        "border",
-        "vertical-align"
-      ];
-
+      // Inline styles for Outlook.
       document.querySelectorAll("*").forEach(el => {
         const computed = getComputedStyle(el);
 
-        properties.forEach(property => {
+        [
+          "color",
+          "background-color",
+          "font-family",
+          "font-size",
+          "font-weight",
+          "text-align",
+          "line-height",
+          "padding",
+          "border",
+          "vertical-align"
+        ].forEach(property => {
           const value = computed.getPropertyValue(property);
+
           if (value) {
             el.style.setProperty(property, value);
           }
         });
 
-        const bg = computed.backgroundColor;
+        const background = computed.backgroundColor;
 
-        if (bg && bg !== "rgba(0, 0, 0, 0)") {
-          el.setAttribute("bgcolor", bg);
+        if (background && background !== "rgba(0, 0, 0, 0)") {
+          el.setAttribute("bgcolor", background);
         }
       });
 
-      // Explicit table header colours.
+      // Force dark header cells and white text.
       document.querySelectorAll("thead th").forEach(el => {
         el.setAttribute("bgcolor", NAVY);
-        el.style.setProperty("background-color", NAVY, "important");
-        el.style.setProperty("color", WHITE, "important");
+        el.style.setProperty(
+          "background-color", NAVY, "important"
+        );
+        el.style.setProperty(
+          "color", WHITE, "important"
+        );
       });
 
-      // Remove interactive controls and scripts.
-      document.querySelectorAll(
-        "button, input, select, textarea, .loading-overlay, .modal, script"
-      ).forEach(el => el.remove());
+      // Preserve report tables.
+      document.querySelectorAll("table").forEach(table => {
+        table.style.borderCollapse = "collapse";
+      });
 
       return "<!DOCTYPE html>\n" +
         document.documentElement.outerHTML;
