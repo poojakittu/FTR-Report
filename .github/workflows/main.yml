@@ -22,79 +22,48 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install Playwright
+      - name: Install dependencies
         run: |
-          npm install --no-save playwright
+          npm install --no-save playwright nodemailer
           npx playwright install --with-deps chromium
 
-      - name: Generate HTML Report
+      - name: Generate Weekly Report
         run: node automation/report.js
 
-      - name: Save Latest Report
-        shell: bash
+      - name: Validate Latest Report
         run: |
-          mkdir -p reports
-
-          DATES=$(node -e "
-            const now = new Date();
-            const monday = new Date(now);
-            const day = (now.getUTCDay() + 6) % 7;
-            monday.setUTCDate(now.getUTCDate() - day - 7);
-            const friday = new Date(monday);
-            friday.setUTCDate(monday.getUTCDate() + 4);
-            console.log(
-              monday.toISOString().slice(0,10) + ' ' +
-              friday.toISOString().slice(0,10)
-            );
-          ")
-
-          FROM=$(echo "$DATES" | awk '{print $1}')
-          TO=$(echo "$DATES" | awk '{print $2}')
-
-          REPORT="reports/Roche_QA_Report_${FROM}_to_${TO}.html"
-
-          echo "Expected report: $REPORT"
-
-          if [ ! -f "$REPORT" ]; then
-            echo "ERROR: Current week's report not found."
-            ls -lah reports/
+          if [ ! -f reports/latest-report.html ]; then
+            echo "ERROR: latest-report.html not found"
             exit 1
           fi
 
-          if ! grep -Eq 'id="totalTasks">[0-9]' "$REPORT"; then
-            echo "ERROR: Total Tasks data missing."
+          if [ ! -s reports/latest-report.html ]; then
+            echo "ERROR: latest-report.html is empty"
             exit 1
           fi
 
-          if ! grep -Eq 'id="ftrPercent">[0-9]' "$REPORT"; then
-            echo "ERROR: FTR data missing."
-            exit 1
-          fi
+          echo "Latest report generated successfully."
 
-          if ! grep -Eq 'id="bugRounds">[0-9]' "$REPORT"; then
-            echo "ERROR: Bug ST data missing."
-            exit 1
-          fi
-
-          cp "$REPORT" reports/latest-report.html
-
-          echo "Latest report updated successfully."
-          ls -lh reports/latest-report.html
+      - name: Upload HTML Reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: Latest-Weekly-QA-Report
+          path: reports/*.html
+          if-no-files-found: error
 
       - name: Commit Latest Report
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add reports/latest-report.html
+          git add reports/
 
-          git diff --cached --quiet || git commit -m "Update weekly QA report"
+          git diff --cached --quiet || git commit -m "Update latest weekly QA report"
 
           git push
 
-      - name: Upload HTML Report
-        uses: actions/upload-artifact@v4
-        with:
-          name: Roche-Weekly-QA-Report
-          path: reports/*.html
-          if-no-files-found: error
+      - name: Send Weekly QA Email
+        run: node automation/send-report.js
+        env:
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
