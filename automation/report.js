@@ -1,214 +1,245 @@
 
-const { chromium } = require("playwright");
-const fs = require("fs");
-const path = require("path");
-
-const DASHBOARD_URL =
-  "https://taupe-belekoy-7a075a.netlify.app/";
-
-function isoDate(date) {
-  return date.toISOString().slice(0, 10);
-}
-
-function getLastWeekDates() {
-  const now = new Date();
-  const monday = new Date(now);
-  const day = (monday.getUTCDay() + 6) % 7;
-
-  monday.setUTCDate(monday.getUTCDate() - day - 7);
-
-  const friday = new Date(monday);
-  friday.setUTCDate(monday.getUTCDate() + 4);
-
-  return {
-    from: isoDate(monday),
-    to: isoDate(friday)
-  };
-}
-
-async function main() {
-  const { from, to } = getLastWeekDates();
-
-  console.log(`Generating report: ${from} to ${to}`);
-
-  const browser = await chromium.launch({
-    headless: true
-  });
-
-  const page = await browser.newPage({
-    acceptDownloads: true
-  });
+async function createOutlookHtml(browser, html) {
+  const emailPage = await browser.newPage();
 
   try {
-    page.on("pageerror", error => {
-      console.error(
-        "Dashboard page error:",
-        error.message
-      );
-    });
-
-    await page.goto(DASHBOARD_URL, {
-      waitUntil: "domcontentloaded",
+    await emailPage.setContent(html, {
+      waitUntil: "load",
       timeout: 60000
     });
 
-    await page.locator("#startDate").fill(from);
-    await page.locator("#endDate").fill(to);
+    return await emailPage.evaluate(() => {
+      const NAVY = "#103B5D";
+      const WHITE = "#FFFFFF";
 
-    console.log("Loading dashboard data...");
+      // Remove dashboard-only elements.
+      document.querySelectorAll(
+        ".filters, button, input, select, textarea, " +
+        ".loading-overlay, .modal, script"
+      ).forEach(el => el.remove());
 
-    await page.locator("#processBtn").click();
+      // Convert the main header into an Outlook-safe table.
+      const hero = document.querySelector(".hero");
 
-    await page.waitForFunction(() => {
-      const btn = document.querySelector("#processBtn");
+      if (hero) {
+        const table = document.createElement("table");
+        table.setAttribute("role", "presentation");
+        table.setAttribute("width", "100%");
+        table.setAttribute("cellpadding", "0");
+        table.setAttribute("cellspacing", "0");
+        table.setAttribute("border", "0");
 
-      const totalTasks =
-        document.querySelector("#totalTasks")?.innerText.trim() || "";
+        table.style.width = "100%";
+        table.style.borderCollapse = "collapse";
 
-      const ftrPercent =
-        document.querySelector("#ftrPercent")?.innerText.trim() || "";
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
 
-      const bugRounds =
-        document.querySelector("#bugRounds")?.innerText.trim() || "";
+        td.setAttribute("bgcolor", NAVY);
+        td.style.backgroundColor = NAVY;
+        td.style.padding = "28px 42px 25px";
+        td.style.color = WHITE;
+        td.style.fontFamily = "Arial, Helvetica, sans-serif";
 
-      const weeklyRows =
-        document.querySelectorAll("#weeklyRows tr").length;
+        while (hero.firstChild) {
+          td.appendChild(hero.firstChild);
+        }
 
-      const assetRows =
-        document.querySelectorAll("#assetRows tr").length;
+        td.querySelectorAll("*").forEach(el => {
+          el.style.setProperty("color", WHITE, "important");
+        });
 
-      const validNumber = value =>
-        /^\d[\d,]*$/.test(value);
-
-      return (
-        btn &&
-        !btn.disabled &&
-        btn.textContent.includes("Load Report") &&
-        validNumber(totalTasks) &&
-        ftrPercent.includes("%") &&
-        validNumber(bugRounds) &&
-        (weeklyRows > 0 || assetRows > 0)
-      );
-    }, { timeout: 180000 });
-
-    console.log("Dashboard data verified.");
-
-    const kpis = await page.evaluate(() => ({
-      totalTasks:
-        document.querySelector("#totalTasks")?.innerText.trim(),
-
-      ftrPercent:
-        document.querySelector("#ftrPercent")?.innerText.trim(),
-
-      bugRounds:
-        document.querySelector("#bugRounds")?.innerText.trim()
-    }));
-
-    console.log("Report KPIs:", kpis);
-
-    const downloadPromise = page.waitForEvent("download", {
-      timeout: 60000
-    });
-
-    await page.locator("#exportBtn").click();
-
-    const download = await downloadPromise;
-
-    const reportDir = path.join(
-      process.cwd(),
-      "reports"
-    );
-
-    fs.mkdirSync(reportDir, {
-      recursive: true
-    });
-
-    // Save original dashboard export.
-    const reportPath = path.join(
-      reportDir,
-      `Roche_QA_Report_${from}_to_${to}.html`
-    );
-
-    await download.saveAs(reportPath);
-
-    // Validate original downloaded report.
-    const html = fs.readFileSync(
-      reportPath,
-      "utf8"
-    );
-
-    if (!html || html.length < 1000) {
-      throw new Error(
-        "Exported HTML is empty or incomplete."
-      );
-    }
-
-    for (const [key, value] of Object.entries(kpis)) {
-      if (!value || !html.includes(value)) {
-        throw new Error(
-          `Export validation failed: ${key} missing.`
+        td.querySelector(".kicker")?.style.setProperty(
+          "background-color", "#0B456A", "important"
         );
+
+        const kicker = td.querySelector(".kicker");
+        if (kicker) {
+          kicker.style.color = "#38C3FB";
+          kicker.style.border = "1px solid #00A8E8";
+        }
+
+        const period = td.querySelector(".period");
+        if (period) {
+          period.style.color = "#A8D0F7";
+        }
+
+        tr.appendChild(td);
+        table.appendChild(tr);
+        hero.replaceWith(table);
       }
-    }
 
-    if (
-      html.includes(
-        "Select a date range and load the report."
-      )
-    ) {
-      throw new Error("Blank report detected.");
-    }
+      // Convert three KPI cards into one table row.
+      const metrics = document.querySelector(".metrics");
 
-    console.log("Original report validated.");
-
-    // Copy the exact original HTML without modifying its content.
-    const latestReportPath = path.join(
-      reportDir,
-      "latest-report.html"
-    );
-
-    fs.copyFileSync(
-      reportPath,
-      latestReportPath
-    );
-
-    // Verify copied report.
-    const latestHtml = fs.readFileSync(
-      latestReportPath,
-      "utf8"
-    );
-
-    if (latestHtml !== html) {
-      throw new Error(
-        "Latest report does not match original report."
-      );
-    }
-
-    for (const [key, value] of Object.entries(kpis)) {
-      if (!latestHtml.includes(value)) {
-        throw new Error(
-          `Latest report missing KPI: ${key}`
+      if (metrics) {
+        const cards = Array.from(
+          metrics.querySelectorAll(".metric")
         );
-      }
-    }
 
-    console.log("Latest report updated successfully.");
-    console.log(`Original report: ${reportPath}`);
-    console.log(`Email report: ${latestReportPath}`);
-    console.log(
-      `Report size: ${latestHtml.length} characters`
-    );
+        const table = document.createElement("table");
+        table.setAttribute("role", "presentation");
+        table.setAttribute("width", "100%");
+        table.setAttribute("cellpadding", "0");
+        table.setAttribute("cellspacing", "0");
+        table.setAttribute("border", "0");
+
+        table.style.width = "100%";
+        table.style.borderCollapse = "separate";
+        table.style.borderSpacing = "10px 0";
+        table.style.margin = "0 0 28px";
+
+        const tr = document.createElement("tr");
+
+        cards.forEach(card => {
+          const td = document.createElement("td");
+          const computed = getComputedStyle(card);
+
+          td.setAttribute(
+            "bgcolor",
+            computed.backgroundColor
+          );
+
+          td.style.backgroundColor = computed.backgroundColor;
+          td.style.border = computed.border;
+          td.style.borderRadius = "12px";
+          td.style.padding = "18px 10px";
+          td.style.textAlign = "center";
+          td.style.verticalAlign = "middle";
+          td.style.width = "33.33%";
+
+          while (card.firstChild) {
+            td.appendChild(card.firstChild);
+          }
+
+          td.querySelectorAll("*").forEach(el => {
+            const style = getComputedStyle(el);
+
+            el.style.color = style.color;
+            el.style.fontFamily = "Arial, Helvetica, sans-serif";
+            el.style.fontWeight = style.fontWeight;
+            el.style.fontSize = style.fontSize;
+            el.style.textAlign = "center";
+            el.style.margin = "4px 0";
+          });
+
+          tr.appendChild(td);
+        });
+
+        table.appendChild(tr);
+        metrics.replaceWith(table);
+      }
+
+      // Apply explicit Outlook-friendly styles.
+      const rules = {
+        body: {
+          color: "#26364A",
+          "background-color": "#EEF3F8",
+          "font-family": "Arial, Helvetica, sans-serif"
+        },
+        ".report": {
+          "background-color": "#FFFFFF",
+          color: "#26364A"
+        },
+        ".content": {
+          "background-color": "#FFFFFF",
+          color: "#26364A"
+        },
+        ".intro": {
+          color: "#3C4C63"
+        },
+        "thead th": {
+          "background-color": NAVY,
+          color: WHITE
+        },
+        "tbody td": {
+          "background-color": "#FFFFFF",
+          color: "#26364A"
+        },
+        ".good": {
+          "background-color": "#D9F5E3",
+          color: "#075C2B"
+        },
+        ".mid": {
+          "background-color": "#FFF0CC",
+          color: "#814500"
+        },
+        ".bad": {
+          "background-color": "#FFE2E2",
+          color: "#A71919"
+        },
+        ".panel": {
+          "background-color": "#FFFFFF"
+        },
+        ".panel h3": {
+          "background-color": "#EAF2F9",
+          color: NAVY
+        },
+        ".footer": {
+          "background-color": "#FFFFFF",
+          color: "#53677D"
+        }
+      };
+
+      Object.entries(rules).forEach(([selector, styles]) => {
+        document.querySelectorAll(selector).forEach(el => {
+          Object.entries(styles).forEach(([property, value]) => {
+            el.style.setProperty(property, value, "important");
+          });
+        });
+      });
+
+      // Inline styles for Outlook.
+      document.querySelectorAll("*").forEach(el => {
+        const computed = getComputedStyle(el);
+
+        [
+          "color",
+          "background-color",
+          "font-family",
+          "font-size",
+          "font-weight",
+          "text-align",
+          "line-height",
+          "padding",
+          "border",
+          "vertical-align"
+        ].forEach(property => {
+          const value = computed.getPropertyValue(property);
+
+          if (value) {
+            el.style.setProperty(property, value);
+          }
+        });
+
+        const background = computed.backgroundColor;
+
+        if (background && background !== "rgba(0, 0, 0, 0)") {
+          el.setAttribute("bgcolor", background);
+        }
+      });
+
+      // Force dark header cells and white text.
+      document.querySelectorAll("thead th").forEach(el => {
+        el.setAttribute("bgcolor", NAVY);
+        el.style.setProperty(
+          "background-color", NAVY, "important"
+        );
+        el.style.setProperty(
+          "color", WHITE, "important"
+        );
+      });
+
+      // Preserve report tables.
+      document.querySelectorAll("table").forEach(table => {
+        table.style.borderCollapse = "collapse";
+      });
+
+      return "<!DOCTYPE html>\n" +
+        document.documentElement.outerHTML;
+    });
 
   } finally {
-    await browser.close();
+    await emailPage.close();
   }
 }
-
-main().catch(error => {
-  console.error(
-    "Report generation failed:",
-    error
-  );
-
-  process.exit(1);
-});
