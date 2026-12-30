@@ -1,560 +1,253 @@
-
-const { chromium } = require("playwright");
-const fs = require("fs");
-const path = require("path");
-
-const DASHBOARD_URL =
-  "https://taupe-belekoy-7a075a.netlify.app/";
-
-function isoDate(date) {
-  return date.toISOString().slice(0, 10);
-}
-
-function getLastWeekDates() {
-  const now = new Date();
-  const monday = new Date(now);
-  const day = (monday.getUTCDay() + 6) % 7;
-
-  monday.setUTCDate(monday.getUTCDate() - day - 7);
-
-  const friday = new Date(monday);
-  friday.setUTCDate(monday.getUTCDate() + 4);
-
-  return {
-    from: isoDate(monday),
-    to: isoDate(friday)
-  };
-}
-
-async function createOutlookHtml(browser, html) {
-  const emailPage = await browser.newPage();
-
-  try {
-    await emailPage.setContent(html, {
-      waitUntil: "load",
-      timeout: 60000
-    });
-
-    return await emailPage.evaluate(() => {
-      const WHITE = "#FFFFFF";
-      const NAVY = "#103B5D";
-      const DARK = "#26364A";
-
-      const styles = {
-        body: {
-          "background-color": "#EEF3F8",
-          color: DARK,
-          "font-family": "Arial, Helvetica, sans-serif"
-        },
-
-        ".report": {
-          "background-color": WHITE,
-          color: DARK,
-          border: "2px solid #AAB7C5"
-        },
-
-        ".hero": {
-          "background-color": NAVY,
-          color: WHITE,
-          padding: "28px 42px 25px",
-          border: "2px solid #71869A"
-        },
-
-        ".hero h1": {
-          "background-color": NAVY,
-          color: WHITE
-        },
-
-        ".kicker": {
-          "background-color": "#0B456A",
-          color: WHITE,
-          border: "2px solid #38C3FB"
-        },
-
-        ".period": {
-          "background-color": NAVY,
-          color: WHITE,
-          "font-size": "16px",
-          "font-weight": "700"
-        },
-
-        ".period strong": {
-          color: WHITE
-        },
-
-        ".content": {
-          "background-color": WHITE,
-          color: DARK
-        },
-
-        ".intro": {
-          color: DARK,
-          "background-color": WHITE
-        },
-
-        ".metric": {
-          border: "2px solid #AAB7C5",
-          "text-align": "center"
-        },
-
-        ".metric.blue": {
-          "background-color": "#EAF3F8",
-          color: "#123F66",
-          border: "2px solid #72B8E5"
-        },
-
-        ".metric.green": {
-          "background-color": "#E8F5E9",
-          color: "#126B35",
-          border: "2px solid #75C995"
-        },
-
-        ".metric.orange": {
-          "background-color": "#FFF3E0",
-          color: "#914000",
-          border: "2px solid #E9B16B"
-        },
-
-        ".metric .label": {
-          color: "inherit",
-          "font-weight": "800"
-        },
-
-        ".metric .value": {
-          color: "inherit",
-          "font-weight": "800"
-        },
-
-        ".metric .note": {
-          color: "inherit"
-        },
-
-        ".section h2": {
-          color: NAVY
-        },
-
-        ".section.green h2": {
-          color: "#126B35"
-        },
-
-        ".section.orange h2": {
-          color: "#914000"
-        },
-
-        ".hint": {
-          color: "#42566B"
-        },
-
-        "table": {
-          "background-color": WHITE,
-          color: DARK,
-          "border-collapse": "collapse",
-          width: "100%"
-        },
-
-        "thead th": {
-          "background-color": NAVY,
-          color: WHITE,
-          border: "2px solid #71869A",
-          "font-weight": "700"
-        },
-
-        "tbody td": {
-          color: DARK,
-          "background-color": WHITE,
-          border: "1.5px solid #C5CFDA"
-        },
-
-        "tbody tr:nth-child(even) td": {
-          "background-color": "#F1F5F9",
-          color: DARK
-        },
-
-        ".good": {
-          "background-color": "#D9F5E3",
-          color: "#075C2B",
-          border: "2px solid #75C995"
-        },
-
-        ".mid": {
-          "background-color": "#FFF0CC",
-          color: "#814500",
-          border: "2px solid #E9B95C"
-        },
-
-        ".bad": {
-          "background-color": "#FFE2E2",
-          color: "#A71919",
-          border: "2px solid #E99A9A"
-        },
-
-        ".panel": {
-          "background-color": WHITE,
-          border: "2px solid #AAB7C5"
-        },
-
-        ".panel h3": {
-          "background-color": "#EAF2F9",
-          color: NAVY,
-          border: "1.5px solid #AAB7C5"
-        },
-
-        ".performer": {
-          "background-color": WHITE,
-          color: DARK
-        },
-
-        ".footer": {
-          "background-color": WHITE,
-          color: "#53677D"
-        }
-      };
-
-      const styleTag = document.createElement("style");
-
-      styleTag.textContent = Object.entries(styles)
-        .map(([selector, properties]) => {
-          const css = Object.entries(properties)
-            .map(([key, value]) => {
-              const property = key.replace(
-                /[A-Z]/g,
-                letter => "-" + letter.toLowerCase()
-              );
-
-              return `${property}:${value} !important;`;
-            })
-            .join("");
-
-          return `${selector}{${css}}`;
-        })
-        .join("\n");
-
-      document.head.appendChild(styleTag);
-
-      // Force white text on dark header and table headings.
-      const whiteTextSelectors = [
-        ".hero",
-        ".hero h1",
-        ".hero .kicker",
-        ".hero .period",
-        ".hero .period strong",
-        "thead th"
-      ];
-
-      whiteTextSelectors.forEach(selector => {
-        document.querySelectorAll(selector).forEach(element => {
-          element.style.setProperty(
-            "color",
-            WHITE,
-            "important"
-          );
-        });
-      });
-
-      document.querySelectorAll(
-        ".hero *, thead th *"
-      ).forEach(element => {
-        element.style.setProperty(
-          "color",
-          WHITE,
-          "important"
-        );
-      });
-
-      // Apply computed styles inline for better Outlook compatibility.
-      const properties = [
-        "color",
-        "background-color",
-        "font-family",
-        "font-size",
-        "font-weight",
-        "font-style",
-        "text-align",
-        "text-decoration",
-        "line-height",
-        "padding",
-        "margin",
-        "border",
-        "border-collapse",
-        "vertical-align",
-        "width",
-        "max-width"
-      ];
-
-      document.querySelectorAll("*").forEach(element => {
-        const computed = getComputedStyle(element);
-
-        properties.forEach(property => {
-          const value = computed.getPropertyValue(property);
-
-          if (value) {
-            element.style.setProperty(property, value);
-          }
-        });
-
-        const background = computed.backgroundColor;
-
-        if (
-          background &&
-          background !== "rgba(0, 0, 0, 0)"
-        ) {
-          element.setAttribute("bgcolor", background);
-        }
-      });
-
-      // Reapply explicit header colours after inline styling.
-      document.querySelectorAll(
-        ".hero, .hero h1, .hero .kicker, " +
-        ".hero .period, .hero .period strong, thead th"
-      ).forEach(element => {
-        element.style.setProperty(
-          "color",
-          WHITE,
-          "important"
-        );
-
-        element.setAttribute("bgcolor", NAVY);
-      });
-
-      // Make table backgrounds and borders visible.
-      document.querySelectorAll("th, td").forEach(cell => {
-        const background = getComputedStyle(cell).backgroundColor;
-
-        if (
-          background &&
-          background !== "rgba(0, 0, 0, 0)"
-        ) {
-          cell.setAttribute("bgcolor", background);
-
-          cell.style.setProperty(
-            "background-color",
-            background,
-            "important"
-          );
-        }
-
-        cell.style.setProperty(
-          "border",
-          "1.5px solid #AAB7C5",
-          "important"
-        );
-      });
-
-      // Remove dashboard controls.
-      document.querySelectorAll(
-        "button, input, select, textarea, " +
-        ".loading-overlay, .modal"
-      ).forEach(element => element.remove());
-
-      // Remove scripts.
-      document.querySelectorAll("script").forEach(
-        element => element.remove()
-      );
-
-      return "<!DOCTYPE html>\n" +
-        document.documentElement.outerHTML;
-    });
-
-  } finally {
-    await emailPage.close();
-  }
-}
-
-async function main() {
-  const { from, to } = getLastWeekDates();
-
-  console.log(`Generating report: ${from} to ${to}`);
-
-  const browser = await chromium.launch({
-    headless: true
-  });
-
-  const page = await browser.newPage({
-    acceptDownloads: true
-  });
-
-  try {
-    page.on("pageerror", error => {
-      console.error(
-        "Dashboard page error:",
-        error.message
-      );
-    });
-
-    await page.goto(DASHBOARD_URL, {
-      waitUntil: "domcontentloaded",
-      timeout: 60000
-    });
-
-    await page.locator("#startDate").fill(from);
-    await page.locator("#endDate").fill(to);
-
-    console.log("Loading dashboard data...");
-
-    await page.locator("#processBtn").click();
-
-    await page.waitForFunction(() => {
-      const btn = document.querySelector("#processBtn");
-
-      const totalTasks =
-        document.querySelector("#totalTasks")?.innerText.trim() || "";
-
-      const ftrPercent =
-        document.querySelector("#ftrPercent")?.innerText.trim() || "";
-
-      const bugRounds =
-        document.querySelector("#bugRounds")?.innerText.trim() || "";
-
-      const weeklyRows =
-        document.querySelectorAll("#weeklyRows tr").length;
-
-      const assetRows =
-        document.querySelectorAll("#assetRows tr").length;
-
-      const validNumber = value =>
-        /^\d[\d,]*$/.test(value);
-
-      return (
-        btn &&
-        !btn.disabled &&
-        btn.textContent.includes("Load Report") &&
-        validNumber(totalTasks) &&
-        ftrPercent.includes("%") &&
-        validNumber(bugRounds) &&
-        (weeklyRows > 0 || assetRows > 0)
-      );
-    }, { timeout: 180000 });
-
-    console.log("Dashboard data verified.");
-
-    const kpis = await page.evaluate(() => ({
-      totalTasks:
-        document.querySelector("#totalTasks")?.innerText.trim(),
-
-      ftrPercent:
-        document.querySelector("#ftrPercent")?.innerText.trim(),
-
-      bugRounds:
-        document.querySelector("#bugRounds")?.innerText.trim()
-    }));
-
-    console.log("Report KPIs:", kpis);
-
-    const downloadPromise = page.waitForEvent("download", {
-      timeout: 60000
-    });
-
-    await page.locator("#exportBtn").click();
-
-    const download = await downloadPromise;
-
-    const reportDir = path.join(
-      process.cwd(),
-      "reports"
-    );
-
-    fs.mkdirSync(reportDir, {
-      recursive: true
-    });
-
-    const reportPath = path.join(
-      reportDir,
-      `Roche_QA_Report_${from}_to_${to}.html`
-    );
-
-    await download.saveAs(reportPath);
-
-    // Validate original report.
-    const html = fs.readFileSync(
-      reportPath,
-      "utf8"
-    );
-
-    if (!html || html.length < 1000) {
-      throw new Error(
-        "Exported HTML is empty or incomplete."
-      );
-    }
-
-    for (const [key, value] of Object.entries(kpis)) {
-      if (!value || !html.includes(value)) {
-        throw new Error(
-          `Export validation failed: ${key} missing.`
-        );
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8">
+<!-- This site is hosted on Netlify. Anyone can build and deploy a site
+     like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=aa653941-3cce-40e2-844f-d4bba5a55144
+     Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roche Operations | Weekly QA Quality Bulletin</title>
+<style>
+:root{--navy:#103b5d;--blue:#11a7e1;--ink:#26364a;--muted:#6c7c91;--line:#d8e2ec;--row:#f5f8fb;--green:#13813d;--greenbg:#e3f8eb;--amber:#a85c00;--amberbg:#fff2d2;--red:#c62828;--redbg:#ffe5e5}
+*{box-sizing:border-box}body{margin:0;background:#eef3f8;color:var(--ink);font:15px/1.5 Arial,Helvetica,sans-serif;padding:16px}
+.report{max-width:1120px;margin:auto;background:#fff;border:1px solid #d6e0e9;box-shadow:0 2px 14px #173b5d12}
+.hero{background:var(--navy);color:#fff;padding:28px 42px 25px}
+.kicker{display:inline-block;border:1px solid #00a8e8;color:#38c3fb;background:#0b456a;padding:6px 14px;border-radius:22px;font-size:13px;font-weight:700;letter-spacing:.5px}
+h1{font-size:31px;line-height:1.2;margin:17px 0 8px}.period{color:#a8d0f7;font-size:16px;font-weight:600}.period strong{color:white}
+.content{padding:27px 42px 34px}.intro{font-size:17px;line-height:1.65;color:#3c4c63;margin:8px 0 24px}
+.filters{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end;background:#f8fbfe;border:1px solid var(--line);padding:13px;border-radius:10px;margin:0 0 20px}
+label{display:block;font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;margin-bottom:5px}
+input{width:100%;padding:9px 10px;border:1px solid #ccd8e5;border-radius:7px;font:inherit;color:var(--ink)}
+button{border:0;border-radius:7px;background:var(--navy);color:#fff;padding:10px 17px;font-weight:700;cursor:pointer}button:disabled{opacity:.6;cursor:wait}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 28px}
+.metric{border:1px solid;border-radius:13px;text-align:center;padding:17px 10px 15px;min-height:115px}
+.metric .label{font-size:13px;font-weight:800;margin-bottom:8px}.metric .value{font-size:30px;line-height:1.1;font-weight:800;margin-bottom:6px}.metric .note{font-size:12px}
+.blue{background:#f0f9ff;border-color:#b8e5ff;color:#0e4a73}.green{background:#effcf4;border-color:#b8efcb;color:#13743a}.orange{background:#fff7ed;border-color:#ffd7ae;color:#c74400}
+.section{margin:26px 0 31px}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 11px}.section h2{font-size:20px;margin:0;color:var(--navy)}.hint{font-size:13px;color:var(--muted)}
+.section.green h2,.section.green .hint{color:#16813e}.section.orange h2,.section.orange .hint{color:#c44308}
+.table-wrap{width:100%;overflow-x:auto;border:1px solid #d3dfeb}
+table{width:100%;border-collapse:collapse;min-width:580px;font-size:14px}
+thead th{background:var(--navy);color:#fff;text-align:left;padding:12px 14px;border-right:1px solid #46637c;font-size:12px;letter-spacing:.2px}
+thead tr{border-bottom:3px solid var(--blue)}tbody td{padding:12px 14px;border-bottom:1px solid #e3ebf2;vertical-align:middle}tbody tr:nth-child(even){background:var(--row)}tbody tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right}td.center,th.center{text-align:center}
+.pill{display:inline-block;min-width:48px;text-align:center;border:1px solid;border-radius:20px;padding:3px 9px;font-size:12px;font-weight:700;white-space:nowrap}
+.good{color:#087c39;background:var(--greenbg);border-color:#7de9a5}.mid{color:#a65a00;background:var(--amberbg);border-color:#ffc84c}.bad{color:#c62828;background:var(--redbg);border-color:#ff9d9d}
+.count-link{background:transparent;color:#145b91;text-decoration:underline;padding:2px 5px;font:inherit;font-weight:700;min-width:28px}.count-link:hover{background:#eaf5ff}.name-button{background:transparent;color:#145b91;text-decoration:underline;padding:0;font:inherit}
+.statusline{font-size:12px;color:#e0eaf5;margin-top:8px}.health-status{display:inline-flex;align-items:center;gap:7px;margin-top:9px;padding:5px 10px;border-radius:20px;background:#ffffff18;font-size:12px}.health-dot{width:8px;height:8px;border-radius:50%;background:#fbbf24;display:inline-block}.health-dot.online{background:#4ade80;box-shadow:0 0 0 3px #4ade8030}.health-dot.offline{background:#fb7185;box-shadow:0 0 0 3px #fb718530}
+.loading-overlay{display:none;position:fixed;inset:0;z-index:30;background:#0c2036a8;align-items:center;justify-content:center;padding:20px}.loading-overlay.show{display:flex}.loading-card{width:min(340px,92vw);background:#fff;border-radius:16px;padding:28px 24px;text-align:center;box-shadow:0 18px 55px #0004}.loader-ring{width:58px;height:58px;border:5px solid #dcecf7;border-top-color:#078fca;border-right-color:#103b5d;border-radius:50%;margin:0 auto 17px;animation:spin .85s linear infinite}.loading-title{font-size:18px;font-weight:800;color:#103b5d}.loading-message{font-size:13px;color:#6c7c91;margin-top:6px}@keyframes spin{to{transform:rotate(360deg)}}.empty{padding:22px;text-align:center;color:var(--muted)}
+.performer{display:grid;grid-template-columns:26px 1fr auto;gap:9px;align-items:center;padding:9px 10px;border-bottom:1px solid #e9eef4;font-size:13px}.performer:last-child{border-bottom:0}.rank{width:23px;height:23px;border-radius:7px;background:#eaf3fa;color:var(--navy);display:grid;place-items:center;font-weight:800}.performer-count{font-weight:800}
+.people-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.panel{border:1px solid var(--line);border-radius:9px;overflow:hidden}.panel h3{font-size:16px;color:var(--navy);margin:0;padding:13px 15px;background:#f8fbfe;border-bottom:1px solid var(--line)}
+.panel .panel-body{padding:8px 12px}
+.footer{padding:0 42px 23px;color:#8190a2;font-size:11px;text-align:center}
+.modal{display:none;position:fixed;inset:0;background:#0b1d33a8;z-index:10;padding:20px;align-items:center;justify-content:center}.modal.open{display:flex}.modal-box{background:#fff;width:min(1100px,96vw);max-height:90vh;display:flex;flex-direction:column;border-radius:12px;overflow:hidden}.modal-head{padding:14px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}.modal-head h2{margin:0;font-size:18px;color:var(--navy)}.modal-tools{padding:10px 15px;border-bottom:1px solid var(--line)}.modal-tools input{max-width:360px}.modal-table{overflow:auto;padding:0 12px 12px}.modal-table table{min-width:850px}.modal-table th{position:sticky;top:0}.modal a{color:#12629a;font-weight:700;text-decoration:none}
+@media(max-width:700px){body{padding:0}.hero{padding:23px 19px}.content{padding:20px 16px}h1{font-size:25px}.intro{font-size:15px}.metrics{gap:6px}.metric{padding:13px 5px;min-height:105px}.metric .label{font-size:10px}.metric .value{font-size:24px}.metric .note{font-size:10px}.section h2{font-size:17px}.hint{font-size:11px}.filters{grid-template-columns:1fr 1fr}.filters button{grid-column:1/-1}.people-grid{grid-template-columns:1fr}.footer{padding:0 16px 20px}.modal{padding:6px}.modal-box{width:100%;max-height:96vh}.modal-tools input{max-width:none;width:100%}}
+@media print{@page{size:A4;margin:9mm}body{background:#fff;padding:0}.report{max-width:none;border:0;box-shadow:none}.hero{padding:17px 25px}.content{padding:16px 25px}.section{margin:17px 0 20px;break-inside:avoid}.metrics{margin-bottom:17px}.filters{display:none}table{min-width:0;font-size:11px}thead th,tbody td{padding:7px 8px}h1{font-size:24px}.footer{padding:0 25px 15px}}
+
+.weekly-chart-wrap{border:1px solid #d3dfeb;border-radius:10px;padding:14px;background:#fff}
+.weekly-chart{width:100%;height:auto;display:block;overflow:visible}
+.weekly-legend{display:flex;flex-wrap:wrap;gap:10px 18px;margin:8px 4px 2px;font-size:12px;color:#42566b}
+.legend-item{display:flex;align-items:center;gap:6px}.legend-swatch{width:18px;height:3px;border-radius:3px;display:inline-block}
+.weekly-table{margin-top:14px}.trend-note{margin-top:12px;padding:12px 14px;background:#f5f9fc;border:1px solid #dce7f0;border-radius:8px;font-size:13px;line-height:1.6}
+
+
+.ftr-compare-wrap{border:1px solid #d3dfeb;border-bottom:3px solid #078fca}
+.ftr-compare-table{min-width:700px;font-size:16px}
+.ftr-compare-table thead th{padding:13px 15px;font-size:14px;text-align:center}
+.ftr-compare-table thead th:first-child{text-align:left}
+.ftr-compare-table tbody td{padding:13px 15px;text-align:center;font-size:16px}
+.ftr-compare-table tbody td:first-child{text-align:left}
+.ftr-compare-table tbody tr.overall-row{background:#eef7fc;font-weight:800;color:#103b5d;border-top:3px solid #078fca}
+.ftr-compare-table .pill{min-width:53px;padding:3px 10px;font-size:13px}
+.ftr-compare-table .trend-pill{min-width:78px}
+.ftr-compare-table .trend-up{color:#087c39;background:#d9f8e5;border-color:#83e9a7}
+.ftr-compare-table .trend-down{color:#c62828;background:#ffe1e1;border-color:#ff9b9b}
+.ftr-compare-table .trend-flat{color:#a65a00;background:#fff2d2;border-color:#ffc84c}
+
+</style>
+</head>
+<body>
+<main class="report">
+<header class="hero">
+ <div class="kicker">ROCHE OPERATIONS | QA BULLETIN</div>
+ <h1>Weekly Quality &amp; Operations Report</h1>
+ <div class="period">🗓️ Review Period: <strong id="periodLabel">21 Dec 2026 – 25 Dec 2026</strong></div>
+ </header>
+<div class="content">
+ <p class="intro">Hi Team,<br>Please find below the consolidated <strong>QA Quality Bulletin &amp; Delivery Summary</strong> for the selected review period.</p>
+ 
+ <section class="metrics">
+  <div class="metric blue"><div class="label">TOTAL TASKS</div><div class="value" id="totalTasks">65</div><div class="note">Unique TASK records</div></div>
+  <div class="metric green"><div class="label">FTR</div><div class="value" id="ftrPercent">86.15%</div><div class="note"><span id="ftrTasks">65</span> tasks moved to PM Review · excluding Bug ST</div></div>
+  <div class="metric orange"><div class="label">BUG ST ROUNDS</div><div class="value" id="bugRounds">9</div><div class="note">Unique Bug ST tasks · In Progress → In Review</div></div>
+ </section>
+
+ <section class="section">
+  <div class="section-head"><h2>📈 PM Review Transition (Last 4 Weeks) &amp; Trends</h2><span class="hint">Weekly Progression · Weekdays only (Mon–Fri)</span></div>
+  <div class="table-wrap ftr-compare-wrap">
+   <table class="ftr-compare-table">
+    <thead><tr id="weeklyHead"><th>CHANNEL</th><th>30 Nov – 04 Dec<br><span style="font-size:11px;font-weight:400">WEEK 1</span></th><th>07 Dec – 11 Dec<br><span style="font-size:11px;font-weight:400">WEEK 2</span></th><th>14 Dec – 18 Dec<br><span style="font-size:11px;font-weight:400">WEEK 3</span></th><th>21 Dec – 25 Dec<br><span style="font-size:11px;font-weight:400">SELECTED PERIOD</span></th><th>TREND</th></tr></thead>
+    <tbody id="weeklyRows"><tr><td>Design</td><td><span class="pill good">92.9%</span></td><td><span class="pill good">92.3%</span></td><td><span class="pill good">91.7%</span></td><td><span class="pill mid">87.1%</span></td><td><span class="pill trend-pill trend-down">▼ -5.8%</span></td></tr><tr><td>Developer (Banner)</td><td><span class="pill good">100.0%</span></td><td><span class="pill good">100.0%</span></td><td><span class="pill">—</span></td><td><span class="pill">—</span></td><td><span class="pill trend-pill trend-flat">● 0.0%</span></td></tr><tr><td>Video</td><td><span class="pill good">90.9%</span></td><td><span class="pill mid">87.5%</span></td><td><span class="pill good">96.8%</span></td><td><span class="pill good">91.7%</span></td><td><span class="pill trend-pill trend-up">▲ +0.8%</span></td></tr><tr class="overall-row"><td>Overall</td><td><span class="pill good">92.9%</span></td><td><span class="pill good">92.3%</span></td><td><span class="pill good">94.0%</span></td><td><span class="pill mid">87.8%</span></td><td><span class="pill trend-pill trend-down">▼ -5.0%</span></td></tr></tbody>
+   </table>
+  </div>
+  <div id="weeklyTrendNote" class="trend-note">**Overall PM Review:** 92.9% in the first week → 87.8% in the latest week (-5.0 percentage points). **Highest improvement:** Video (+0.8 percentage points). **Lowest trend:** Design (-5.8 percentage points).</div>
+ </section>
+
+ <section class="section">
+  <div class="section-head"><h2>📊 Asset-wise PM Review Performance</h2><span class="hint">Based on Jira transition records</span></div>
+  <div class="table-wrap"><table><thead><tr><th>ASSET TYPE</th><th class="num">TASK</th><th class="num">BUG ST TASKS</th><th class="center">PM REVIEW %</th></tr></thead><tbody id="assetRows"><tr><td>Design</td><td class="num"><button class="count-link" type="button" data-mode="ftr" data-asset="Design" title="View 54 PM Review tasks">54</button></td><td class="num"><button class="count-link" type="button" data-mode="bug" data-asset="Design" title="View 8 Bug ST tasks">8</button></td><td class="center"><span class="pill mid">87%</span></td></tr><tr><td>Video</td><td class="num"><button class="count-link" type="button" data-mode="ftr" data-asset="Video" title="View 11 PM Review tasks">11</button></td><td class="num"><button class="count-link" type="button" data-mode="bug" data-asset="Video" title="View 1 Bug ST tasks">1</button></td><td class="center"><span class="pill good">92%</span></td></tr></tbody></table></div>
+ </section>
+
+ <section class="section green">
+  <div class="section-head"><h2>🏆 Top Performers</h2><span class="hint">PM Review task contributors · zero Bug ST</span></div>
+  <div class="table-wrap"><table><thead><tr><th>NAME</th><th>ASSET TYPE</th><th class="num">TASK</th><th class="num">PM REVIEW TASKS</th></tr></thead><tbody id="performerRows"><tr><td>Rishabh Chauhan</td><td>Design</td><td class="num"><b>4</b></td><td class="num"><span class="pill good">100%</span></td></tr><tr><td>Dheeraj Kumar</td><td>Video</td><td class="num"><b>3</b></td><td class="num"><span class="pill good">100%</span></td></tr><tr><td>Harshit Kapoor</td><td>Design</td><td class="num"><b>3</b></td><td class="num"><span class="pill good">100%</span></td></tr><tr><td>Mukul Kamboj</td><td>Video</td><td class="num"><b>3</b></td><td class="num"><span class="pill good">100%</span></td></tr><tr><td>Prateek Jangra</td><td>Design</td><td class="num"><b>3</b></td><td class="num"><span class="pill good">100%</span></td></tr></tbody></table></div>
+ </section>
+
+ <section class="section orange">
+  <div class="section-head"><h2>⚠️ Improvement Areas</h2><span class="hint">Bug ST owners in selected period</span></div>
+  <div class="table-wrap"><table><thead><tr><th>NAME</th><th>ASSET TYPE</th><th class="num">TOTAL TASKS</th><th class="num">BUG TASKS</th><th class="center">PM REVIEW %</th></tr></thead><tbody id="improvementRows"><tr><td>Raman Sajwan</td><td>Design</td><td class="num">3</td><td class="num">1</td><td class="center"><span class="pill bad">67%</span></td></tr><tr><td>Shubham Chauhan</td><td>Video</td><td class="num">3</td><td class="num">1</td><td class="center"><span class="pill bad">67%</span></td></tr><tr><td>Mahima Joshi</td><td>Design</td><td class="num">11</td><td class="num">1</td><td class="center"><span class="pill good">91%</span></td></tr><tr><td>Manish Bhardwaj</td><td>Design</td><td class="num">13</td><td class="num">4</td><td class="center"><span class="pill bad">69%</span></td></tr></tbody></table></div>
+ </section>
+
+</div>
+<div class="footer">ROCHE OPERATIONS | QA QUALITY BULLETIN · Data source: Jira project PRDHSPOCRDP</div>
+</main>
+
+
+
+
+
+
+
+<iframe id="nl-badge-frame" title="Powered by Netlify" srcdoc="&lt;!doctype html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;color-scheme&quot; content=&quot;dark&quot;&gt;&lt;style&gt;
+    :root{--nl-vw:1280px;--nl-vh:720px}
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;background:transparent;overflow:hidden}
+    body{display:flex;align-items:flex-end;justify-content:flex-end;height:100vh;
+      padding:8px 18px 18px 8px;
+      font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#f4f9f9;-webkit-font-smoothing:antialiased}
+    .nl-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:10px;width:max-content;max-width:calc(var(--nl-vw,100vw) - 26px)}
+    button{font-family:inherit;cursor:pointer}
+    :focus-visible{outline:2px solid #32e6e2;outline-offset:2px;border-radius:6px}
+    .nl-icon-btn{position:relative;flex:none;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid transparent;background:transparent;color:#d5e3e6;transition:background .15s ease,color .15s ease}
+    .nl-icon-btn:hover{background:rgba(255,255,255,0.08);color:#f4f9f9}
+    .nl-tap::after{content:&quot;&quot;;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+      width:max(100%,44px);height:max(100%,44px)}
+    @keyframes nl-rise{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+    @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important}}
+  
+      .nl-card{position:relative;display:none;width:min(340px,calc(var(--nl-vw,100vw) - 26px));max-height:calc(var(--nl-vh,100vh) - 84px);overflow-y:auto;background:linear-gradient(180deg,#132832 0%,#0e1e25 100%);border:1px solid rgba(255,255,255,0.09);border-radius:18px;padding:18px;transform-origin:bottom right;animation:nl-rise .3s cubic-bezier(.34,1.4,.4,1) both}
+      .nl-card.open{display:block}
+      .nl-card-close{position:absolute;top:10px;right:10px}
+      .nl-card h2{margin:0;padding-right:30px;font-size:16px;font-weight:750;letter-spacing:-0.015em;line-height:1.35}
+      .nl-card h2 em{font-style:normal;background:linear-gradient(90deg,#32e6e2,#4d7cfe,#9a6bff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+      .nl-card p{margin:8px 0 0;font-size:12.5px;color:#d5e3e6}
+      .nl-prompt{position:relative;margin-top:14px;background:#10222b;border:1px solid rgba(255,255,255,0.09);border-radius:14px;padding:10px 12px;transition:border-color .15s ease,box-shadow .15s ease}
+      .nl-prompt:focus-within{border-color:#05bdba;box-shadow:0 0 0 3px rgba(5,189,186,0.18)}
+      .nl-prompt textarea{display:block;width:100%;height:38px;resize:none;border:0;outline:none;background:transparent;color:#f4f9f9;font:inherit;font-size:13px;line-height:19px;padding:0 28px 0 0}
+      .nl-prompt textarea::placeholder{color:#a9bdc2}
+      .nl-send{position:absolute;right:9px;bottom:9px;width:24px;height:24px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:#05bdba;color:#02191b;transition:background .15s ease}
+      .nl-send:hover{background:#32e6e2}
+      @media (pointer: coarse){
+        .nl-prompt textarea{font-size:16px;line-height:21px;height:42px}
       }
-    }
-
-    if (
-      html.includes(
-        "Select a date range and load the report."
-      )
-    ) {
-      throw new Error("Blank report detected.");
-    }
-
-    console.log("Original report validated.");
-
-    // Generate Outlook-friendly HTML.
-    const outlookHtml = await createOutlookHtml(
-      browser,
-      html
-    );
-
-    if (!outlookHtml || outlookHtml.length < 1000) {
-      throw new Error(
-        "Outlook HTML generation failed."
-      );
-    }
-
-    for (const [key, value] of Object.entries(kpis)) {
-      if (!outlookHtml.includes(value)) {
-        throw new Error(
-          `Outlook report missing KPI: ${key}`
-        );
+      .nl-or{display:flex;align-items:center;gap:10px;margin:12px 0;font-size:10.5px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#a9bdc2}
+      .nl-or::before,.nl-or::after{content:&quot;&quot;;flex:1;height:1px;background:rgba(255,255,255,0.09)}
+      .nl-drop{display:flex;align-items:center;justify-content:space-between;gap:6px;text-decoration:none;background:#1b3a45;border:1px solid rgba(255,255,255,0.09);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:600;color:#cfe0e3;transition:background .15s ease,color .15s ease,border-color .15s ease}
+      .nl-drop:hover{background:#224753;color:#f4f9f9;border-color:rgba(50,230,226,0.3)}
+      .nl-drop .nl-arrow{transition:transform .18s cubic-bezier(.34,1.4,.4,1)}
+      .nl-drop:hover .nl-arrow{transform:translateX(3px)}
+      .nl-badge{display:flex;align-items:center;gap:9px;white-space:nowrap;border:1px solid rgba(255,255,255,0.09);background:linear-gradient(180deg,#142b34,#0e1e25);color:#f4f9f9;border-radius:999px;padding:9px 14px 9px 11px;font-size:13px;font-weight:600;letter-spacing:0.01em;transition:border-color .2s ease}
+      .nl-badge:hover{border-color:rgba(50,230,226,0.26)}
+      .nl-hide{display:block;width:100%;margin-top:10px;border:0;background:transparent;color:#a9bdc2;font-size:11.5px;font-weight:600;padding:4px;border-radius:8px;transition:color .15s ease}
+      .nl-hide:hover{color:#d5e3e6;text-decoration:underline}
+      .nl-badge-label{color:#d5e3e6;font-weight:500}
+      .nl-badge-brand{font-weight:750}
+    &lt;/style&gt;&lt;/head&gt;&lt;body&gt;
+      &lt;div class=&quot;nl-wrap&quot;&gt;
+        &lt;section class=&quot;nl-card&quot; id=&quot;nl-card&quot; aria-label=&quot;Build your own site on Netlify&quot;&gt;
+          &lt;button type=&quot;button&quot; class=&quot;nl-icon-btn nl-tap nl-card-close&quot; id=&quot;nl-card-close&quot; aria-label=&quot;Close&quot;&gt;&lt;svg width=&quot;14&quot; height=&quot;14&quot; viewBox=&quot;0 0 16 16&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.9&quot; stroke-linecap=&quot;round&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+          &lt;h2&gt;&lt;em&gt;Build your own site with Netlify&lt;/em&gt;&lt;/h2&gt;
+          &lt;p&gt;Describe what you want, and an AI agent designs, builds and deploys it in minutes.&lt;/p&gt;
+          &lt;form class=&quot;nl-prompt&quot; action=&quot;https://app.netlify.com/start&quot; method=&quot;get&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;
+            &lt;textarea name=&quot;prompt&quot; rows=&quot;2&quot; required maxlength=&quot;300&quot; autocomplete=&quot;off&quot;
+                      enterkeyhint=&quot;go&quot;
+                      placeholder=&quot;A shop for my handmade surfboards&amp;hellip;&quot;
+                      aria-label=&quot;Describe the site you want to build&quot;&gt;&lt;/textarea&gt;
+            &lt;button type=&quot;submit&quot; class=&quot;nl-send nl-tap&quot; aria-label=&quot;Build this site&quot;&gt;&lt;svg width=&quot;13&quot; height=&quot;13&quot; viewBox=&quot;0 0 16 16&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M8 12.75v-9.5M3.9 7.35 8 3.25l4.1 4.1&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+            &lt;input type=&quot;hidden&quot; name=&quot;utm_source&quot; value=&quot;netlify_badge&quot;&gt;
+            &lt;input type=&quot;hidden&quot; name=&quot;utm_campaign&quot; value=&quot;loops&quot;&gt;
+            &lt;input type=&quot;hidden&quot; name=&quot;utm_medium&quot; value=&quot;owned&quot;&gt;
+            &lt;input type=&quot;hidden&quot; name=&quot;utm_content&quot; value=&quot;prompt&quot;&gt;
+            &lt;input type=&quot;hidden&quot; name=&quot;utm_id&quot; value=&quot;aa653941-3cce-40e2-844f-d4bba5a55144&quot;&gt;
+            
+          &lt;/form&gt;
+          &lt;div class=&quot;nl-or&quot;&gt;&lt;span&gt;or&lt;/span&gt;&lt;/div&gt;
+          &lt;a class=&quot;nl-drop&quot; href=&quot;https://app.netlify.com/drop?utm_source=netlify_badge&amp;utm_campaign=loops&amp;utm_medium=owned&amp;utm_content=drop&amp;utm_id=aa653941-3cce-40e2-844f-d4bba5a55144&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;
+            &lt;span&gt;Drop a site you already have&lt;/span&gt;&lt;span class=&quot;nl-arrow&quot; aria-hidden=&quot;true&quot;&gt;&amp;rarr;&lt;/span&gt;
+          &lt;/a&gt;
+          
+        &lt;/section&gt;
+        &lt;button type=&quot;button&quot; class=&quot;nl-badge&quot; id=&quot;nl-badge&quot; aria-expanded=&quot;false&quot; aria-controls=&quot;nl-card&quot;
+                aria-label=&quot;Powered by Netlify — build your own site&quot;&gt;
+          &lt;svg width=&quot;18&quot; height=&quot;18&quot; viewBox=&quot;-45.625 -47.625 456.25 456.25&quot; fill=&quot;none&quot; aria-hidden=&quot;true&quot;&gt;
+    &lt;path fill-rule=&quot;evenodd&quot; clip-rule=&quot;evenodd&quot; d=&quot;M122.608 207.222V298.975C122.608 301.415 123.574 303.775 125.317 305.518L177.467 357.668C181.06 361.261 186.932 361.261 190.525 357.668L232.675 315.519C236.268 311.926 236.268 306.053 232.675 302.434L133.119 202.878C129.231 198.99 122.608 201.726 122.608 207.222Z&quot; fill=&quot;white&quot;/&gt;
+    &lt;path fill-rule=&quot;evenodd&quot; clip-rule=&quot;evenodd&quot; d=&quot;M232.675 44.8449L190.525 2.69468C186.932 -0.898228 181.06 -0.898228 177.467 2.69468L125.317 54.846C123.574 56.5889 122.608 58.922 122.608 61.362V153.115C122.608 158.584 129.231 161.346 133.119 157.459L232.675 57.9031C236.268 54.3101 236.268 48.4385 232.675 44.8187V44.8449Z&quot; fill=&quot;white&quot;/&gt;
+    &lt;path fill-rule=&quot;evenodd&quot; clip-rule=&quot;evenodd&quot; d=&quot;M307.482 126.543L151.056 174.243C145.238 176.012 145.238 184.243 151.056 186.013L307.482 233.713C310.726 234.705 314.319 233.82 316.706 231.407L361.483 186.629C365.076 183.036 365.076 177.165 361.483 173.545L316.706 128.767C314.292 126.354 310.753 125.469 307.482 126.462V126.515V126.543Z&quot; fill=&quot;white&quot;/&gt;
+    &lt;path d=&quot;M48.6878 131.481L6.52195 173.647C2.91992 177.249 2.91992 183.089 6.52195 186.691L48.6883 228.857C52.2903 232.459 58.1302 232.459 61.7322 228.857L103.898 186.691C107.5 183.089 107.5 177.249 103.898 173.647L61.7317 131.481C58.1297 127.879 52.2899 127.879 48.6878 131.481Z&quot; fill=&quot;white&quot;/&gt;&lt;/svg&gt;
+          &lt;span&gt;&lt;span class=&quot;nl-badge-label&quot;&gt;Powered by&lt;/span&gt; &lt;span class=&quot;nl-badge-brand&quot;&gt;Netlify&lt;/span&gt;&lt;/span&gt;
+        &lt;/button&gt;
+      &lt;/div&gt;
+      &lt;script&gt;
+        
+    function nlSend(){
+      var wrap=document.querySelector('.nl-wrap'),boxes=[];
+      for(var i=0;i&lt;wrap.children.length;i++){
+        var c=wrap.children[i];
+        if(!c.offsetWidth||!c.offsetHeight)continue;
+        boxes.push({x:c.offsetLeft-wrap.offsetLeft+8,
+                    y:c.offsetTop-wrap.offsetTop+8,
+                    w:c.offsetWidth,h:c.offsetHeight});
       }
+      parent.postMessage({nlHud:'resize',
+        width:wrap.offsetWidth+26,
+        height:wrap.offsetHeight+26,
+        boxes:boxes},'*');
     }
-
-    // Save updated email report.
-    const latestReportPath = path.join(
-      reportDir,
-      "latest-report.html"
-    );
-
-    fs.writeFileSync(
-      latestReportPath,
-      outlookHtml,
-      "utf8"
-    );
-
-    const latestHtml = fs.readFileSync(
-      latestReportPath,
-      "utf8"
-    );
-
-    if (latestHtml !== outlookHtml) {
-      throw new Error(
-        "Latest report verification failed."
-      );
+    function nlSendSoon(){requestAnimationFrame(nlSend);}
+    window.addEventListener('load',nlSend);
+    window.addEventListener('message',function(e){
+      if(e.source!==parent||!e.data||e.data.nlHud!=='viewport')return;
+      var s=document.documentElement.style;
+      s.setProperty('--nl-vw',e.data.w+'px');
+      s.setProperty('--nl-vh',e.data.h+'px');
+      document.documentElement.classList.toggle('nl-narrow',e.data.w&lt;600);
+      nlSendSoon();
+    });
+    var nlCoarse=window.matchMedia('(pointer: coarse)').matches;
+    function nlSubmit(form){
+      if(form.requestSubmit)return form.requestSubmit();
+      if(form.checkValidity&amp;&amp;!form.checkValidity())
+        return form.reportValidity&amp;&amp;form.reportValidity();
+      form.submit();
     }
-
-    console.log("Outlook colours applied successfully.");
-    console.log("Latest report updated successfully.");
-    console.log(`Original report: ${reportPath}`);
-    console.log(`Email report: ${latestReportPath}`);
-    console.log(
-      `Report size: ${latestHtml.length} characters`
-    );
-
-  } finally {
-    await browser.close();
-  }
-}
-
-main().catch(error => {
-  console.error(
-    "Report generation failed:",
-    error
-  );
-
-  process.exit(1);
-});
+  
+        var badge=document.getElementById('nl-badge'),card=document.getElementById('nl-card'),
+            box=card.querySelector('textarea');
+        function setOpen(open){
+          card.classList.toggle('open',open);
+          badge.setAttribute('aria-expanded',open?'true':'false');
+          nlSendSoon();
+          if(open&amp;&amp;!nlCoarse)box.focus();
+        }
+        box.addEventListener('keydown',function(e){
+          if(e.key==='Enter'&amp;&amp;!e.shiftKey){e.preventDefault();nlSubmit(box.form);}
+        });
+        badge.addEventListener('click',function(){setOpen(!card.classList.contains('open'));});
+        document.getElementById('nl-card-close').addEventListener('click',function(){setOpen(false);badge.focus();});
+        document.addEventListener('keydown',function(e){
+          if(e.key==='Escape'&amp;&amp;card.classList.contains('open')){setOpen(false);badge.focus();}
+        });
+        card.addEventListener('click',function(e){
+          if(e.target.closest('#nl-hide'))parent.postMessage({nlHud:'state',value:'hidden'},'*');
+        });
+      &lt;/script&gt;
+    &lt;/body&gt;&lt;/html&gt;" style="position: fixed; bottom: 0px; right: 0px; border: 0px; margin: 0px; padding: 0px; background: none; color-scheme: dark; z-index: 2147483645; width: 194px; height: 64px; clip-path: path(&quot;M 3 3 H 181 V 51 H 3 Z&quot;);" data-nl-ready="1"></iframe></body></html>
