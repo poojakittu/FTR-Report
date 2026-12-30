@@ -1,39 +1,26 @@
 
-const fs = require("fs");
-const path = require("path");
-const nodemailer = require("nodemailer");
+const fs = require('fs');
+const path = require('path');
+const nodemailer = require('nodemailer');
 
 async function sendReport() {
-  const reportPath = path.join(
-    __dirname,
-    "..",
-    "reports",
-    "latest-report.html"
-  );
+  const reportsDir = path.join(__dirname, '..', 'reports');
 
-  if (!fs.existsSync(reportPath)) {
-    throw new Error(
-      "latest-report.html not found. Generate report first."
-    );
+  if (!fs.existsSync(reportsDir)) {
+    throw new Error('Reports folder not found.');
   }
 
-  const report = fs.readFileSync(reportPath, "utf8");
+  const files = fs.readdirSync(reportsDir)
+    .filter(file => file.toLowerCase().endsWith('.html'));
 
-  if (!report || report.length < 1000) {
-    throw new Error(
-      "Latest report is empty or incomplete."
-    );
+  if (files.length === 0) {
+    throw new Error('No HTML report found in reports folder.');
   }
 
-  if (
-    !process.env.SMTP_USERNAME ||
-    !process.env.SMTP_PASSWORD
-  ) {
-    throw new Error("SMTP credentials are missing.");
-  }
+  const reportPath = path.join(reportsDir, files[0]);
 
   const transporter = nodemailer.createTransport({
-    host: "smtp.office365.com",
+    host: 'smtp.office365.com',
     port: 587,
     secure: false,
     requireTLS: true,
@@ -43,30 +30,23 @@ async function sendReport() {
     }
   });
 
-  await transporter.verify();
-
-  const info = await transporter.sendMail({
+  await transporter.sendMail({
     from: process.env.SMTP_USERNAME,
-    to: "pooja.yadav@vml.com",
-    subject: "Weekly QA Report – FTR Performance",
-    text:
-      "Hi Team,\n\n" +
-      "Please find attached the latest Weekly QA Report.\n\n" +
-      "Regards,\nPooja",
+    to: 'pooja.yadav@vml.com',
+    subject: 'Weekly QA Report – FTR Performance',
+    text: 'Hi Team,\n\nPlease find attached the Weekly QA Report for the previous week.\n\nRegards,\nPooja',
     attachments: [
       {
-        filename: "latest-report.html",
-        path: reportPath,
-        contentType: "text/html"
+        filename: path.basename(reportPath),
+        path: reportPath
       }
     ]
   });
 
-  console.log("Weekly QA email sent successfully.");
-  console.log("Message ID:", info.messageId);
+  console.log('Weekly QA report email sent successfully.');
 }
 
 sendReport().catch(error => {
-  console.error("Email sending failed:", error);
+  console.error('Email sending failed:', error.message);
   process.exit(1);
 });
