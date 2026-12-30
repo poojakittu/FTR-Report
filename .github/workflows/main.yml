@@ -20,7 +20,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Install dependencies
         run: |
@@ -61,6 +61,13 @@ jobs:
           git diff --cached --quiet || git commit -m "Update latest weekly QA report"
 
           git push
+
+      - name: Validate Email Attachment
+        run: |
+          test -s reports/latest-report.html || {
+            echo "ERROR: Email attachment missing or empty"
+            exit 1
+          }
 
       - name: Send Weekly QA Email
         run: node automation/send-report.js
